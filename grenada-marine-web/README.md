@@ -1,0 +1,30 @@
+# Grenada Marine — website
+
+Next.js 16 (App Router, Cache Components) + Tailwind CSS 4. Design direction and
+brand rules: [`../design.md`](../design.md).
+
+```bash
+pnpm install
+pnpm dev        # http://localhost:3000
+pnpm build && pnpm start
+pnpm lint
+```
+
+## Structure
+
+| Path | What it holds |
+|---|---|
+| `content/` | All business content as typed data: site facts, services, rates, facilities, company history, agreements, vessels, image registry. Edit here, not in components. |
+| `app/` | Routes: `/`, `/services`, `/services/[slug]`, `/facilities`, `/rates`, `/boats-for-sale`, `/boats-for-sale/[slug]`, `/about`, `/plan-your-visit`, `/book`, `/terms`, `/staff/agreements` (prototype), sitemap, robots. Server actions in `app/actions/`. |
+| `components/` | `home/` sections, `booking/` wizard + signing, `layout/`, `ui/`, `media/`, `rates/`, `services/`, `vessels/`, `forms/`, `agreements/`. |
+| `lib/` | Booking model & validation, delivery webhook, validators, JSON-LD. |
+| `public/images/yard/` | Photography (see `docs/ASSETS.md`). |
+| `docs/` | `CONTENT_SOURCES.md` (where every fact came from + open questions), `ASSETS.md` (image rights and gaps), `BOOKING_AND_SIGNING.md` (what's built, API contract, data model, provider requirements). |
+
+## Configuration
+
+Copy `.env.example`. Without `SUBMISSIONS_WEBHOOK_URL`, forms and bookings work
+end-to-end but say plainly that nothing was sent, and offer email/phone fallbacks.
+
+Old WordPress URLs (`/contact-us`, `/terms-and-conditions`, `/project-boats`, …)
+redirect permanently to their new equivalents (`next.config.ts`).
