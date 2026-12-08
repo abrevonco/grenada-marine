@@ -28,3 +28,9 @@ end-to-end but say plainly that nothing was sent, and offer email/phone fallback
 
 Old WordPress URLs (`/contact-us`, `/terms-and-conditions`, `/project-boats`, …)
 redirect permanently to their new equivalents (`next.config.ts`).
+
+## Social share image
+
+`app/opengraph-image.tsx` renders the 1200×630 Open Graph card at build time from
+`assets/og/` (photo crop and WOFF fonts; next/og cannot read WebP or WOFF2).
+Absolute URLs come from `NEXT_PUBLIC_SITE_URL`, set per environment in Vercel.
