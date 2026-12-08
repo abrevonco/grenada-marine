@@ -37,16 +37,10 @@ export const metadata: Metadata = {
     type: "website",
     siteName: site.name,
     locale: "en_GB",
-    images: [
-      {
-        url: "/images/yard/yard-aerial.webp",
-        width: 2048,
-        height: 1365,
-        alt: "Aerial view of the Grenada Marine boatyard at St. David's Harbour.",
-      },
-    ],
   },
   twitter: { card: "summary_large_image" },
+  robots: { index: true, follow: true },
+  formatDetection: { telephone: false },
   icons: { icon: "/favicon.ico" },
 };
 

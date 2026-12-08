@@ -8,7 +8,16 @@ export const site = {
   name: "Grenada Marine",
   legalName: "South Coast Holdings trading as Grenada Marine",
   tagline: "Boatyard · Marina · Restaurant",
-  url: "https://grenadamarine.com",
+  /*
+   * Public origin for canonical URLs, sitemap, JSON-LD and social cards.
+   * NEXT_PUBLIC_SITE_URL wins; on Vercel the production domain is used so
+   * share cards resolve on the deployment that is live. Server-only use.
+   */
+  url:
+    process.env.NEXT_PUBLIC_SITE_URL ??
+    (process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+      : "https://grenadamarine.com"),
   description:
     "Haul-out, storage ashore, maintenance and refit services on ten acres of beachfront at St. David's Harbour, on Grenada's south-east coast.",
 
