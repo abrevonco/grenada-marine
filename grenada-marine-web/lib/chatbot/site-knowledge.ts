@@ -48,11 +48,11 @@ export const siteAssistantConfig = {
     disclaimer: "Answers come from Grenada Marine's published information. Please confirm prices and dates with the office.",
   },
   retrieval: {
-    // Tuned for nomic-embed-text with `pnpm chatbot:eval`. Precision over recall:
-    // a fallback with related links is safe, a confident wrong answer is not.
+    // Tuned with `pnpm chatbot:eval`. Precision over recall: a fallback with related links is
+    // safe, a confident wrong answer is not. Similarity scales differ per embedding model.
     topK: 5,
     minSimilarity: 0.5,
-    confidentSimilarity: 0.68,
+    confidentSimilarity: process.env.EMBEDDING_PROVIDER === "openai" ? 0.72 : 0.68,
   },
   scope: {
     outOfScopeMessage:

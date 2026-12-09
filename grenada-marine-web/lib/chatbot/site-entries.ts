@@ -253,7 +253,7 @@ function qaEntries(): SeedEntry[] {
     ),
     qa(
       "contact",
-      "How can I contact the yard? What is your phone number or email?",
+      "How can I contact the yard? What is your phone number or email? What's the phone number? What is the email address? How do I call the office?",
       `Call ${site.contact.phone} (mobile ${site.contact.mobile}) or email ${site.contact.info}.`,
       "/plan-your-visit",
       "Contact",
