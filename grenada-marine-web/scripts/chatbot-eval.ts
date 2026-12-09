@@ -58,6 +58,13 @@ async function main() {
   try {
     const admin = await engine.tenants.systemContext(process.env.CHATBOT_EVAL_SLUG ?? SITE_TENANT_SLUG);
     const ctx = { tenant: admin.tenant, actor: "visitor" as const };
+  // Try other similarity thresholds without touching the stored config, e.g. when switching embedding model.
+  const min = process.env.CHATBOT_EVAL_MIN_SIM;
+  const confident = process.env.CHATBOT_EVAL_CONFIDENT_SIM;
+  if (min) ctx.tenant.config.retrieval.minSimilarity = Number(min);
+  if (confident) ctx.tenant.config.retrieval.confidentSimilarity = Number(confident);
+  console.log(`thresholds: min ${ctx.tenant.config.retrieval.minSimilarity ?? "model default"}, confident ${ctx.tenant.config.retrieval.confidentSimilarity ?? "model default"}
+`);
     let pass = 0;
     const times: number[] = [];
     for (const c of cases) {

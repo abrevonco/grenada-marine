@@ -145,7 +145,9 @@ export class KnowledgeService {
           existing.title === data.title &&
           existing.content === data.content &&
           existing.category === (data.category ?? null) &&
-          existing.url === (data.url ?? null);
+          existing.url === (data.url ?? null) &&
+          // Alternative wordings are indexed with the answer, so changing them must re-index.
+          JSON.stringify(existing.metadata.aliases ?? []) === JSON.stringify(item.metadata?.aliases ?? []);
         if (same && (!opts.publish || existing.status === "published")) return { entry: existing, outcome: "unchanged" as const };
         const updated = await repo.updateEntry(sql, ctx.tenant.id, existing.id, {
           title: data.title,
