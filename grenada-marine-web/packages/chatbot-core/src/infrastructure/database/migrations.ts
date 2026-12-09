@@ -234,6 +234,19 @@ grant execute on function chatbot.current_tenant_id() to chatbot_app;
 create table chatbot.system_settings (key text primary key, value jsonb not null);
 `,
   },
+  {
+    id: "002_app_role_set",
+    sql: /* sql */ `
+-- Managed Postgres (Neon, Supabase, RDS) gives the connection role CREATEROLE but not superuser.
+-- Since PostgreSQL 16 the membership 001 grants then carries no SET option, so \`set local role chatbot_app\`
+-- fails with "permission denied". Grant it explicitly; older versions have no such option and need nothing.
+do $$ begin
+  if current_setting('server_version_num')::int >= 160000 then
+    execute format('grant chatbot_app to %I with set true', current_user);
+  end if;
+end $$;
+`,
+  },
 ];
 
 export type MigrationResult = { applied: string[]; embeddingDimensions: number };
