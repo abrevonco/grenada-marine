@@ -2,7 +2,7 @@
 
 import { ScrollArea } from "@/components/ui/ScrollArea";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
-import { askAssistant, getAssistantSuggestions, type AssistantReply } from "@/app/actions/assistant";
+import { askAssistant, getAssistantProfile, type AssistantReply } from "@/app/actions/assistant";
 import { MIN_THINKING_MS, prefersReducedMotion, RevealText, Thinking, wait } from "./motion";
 
 /*
@@ -48,6 +48,7 @@ export function AssistantWidget({ phone, phoneHref, email }: { phone: string; ph
   // sessionStorage is browser-only; the closed launcher renders the same either way.
   const [state, setState] = useState<Stored | null>(() => (typeof window === "undefined" ? null : load()));
   const [starters, setStarters] = useState<string[]>([]);
+  const [name, setName] = useState("Jason");
   const [draft, setDraft] = useState("");
   const [thinking, setThinking] = useState(false);
   const [, startTransition] = useTransition();
@@ -65,7 +66,11 @@ export function AssistantWidget({ phone, phoneHref, email }: { phone: string; ph
     if (!open) return;
     inputRef.current?.focus();
     if (starters.length === 0) {
-      getAssistantSuggestions().then((r) => r.ok && setStarters(r.data));
+      getAssistantProfile().then((r) => {
+        if (!r.ok) return;
+        setStarters(r.data.suggestions);
+        setName(r.data.name);
+      });
     }
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") close();
@@ -145,38 +150,37 @@ export function AssistantWidget({ phone, phoneHref, email }: { phone: string; ph
           aria-labelledby={titleId}
           className="chat-enter fixed inset-x-0 bottom-0 z-50 flex h-[50dvh] flex-col overflow-hidden rounded-t-xl border-t border-line bg-warm shadow-2xl shadow-navy/30 sm:inset-auto sm:border-t-0 sm:right-6 sm:bottom-24 sm:h-[min(620px,calc(100dvh-8rem))] sm:w-[390px] sm:rounded-xl sm:border sm:border-line sm:shadow-2xl sm:shadow-navy/20"
         >
-          <header className="flex items-start justify-between gap-3 bg-navy px-5 py-4 text-white">
-            <div>
-              <h2 id={titleId} className="font-heading text-base font-semibold">
-                Grenada Marine assistant
+          <header className="flex items-center gap-3 bg-navy px-4 py-2.5 text-white">
+            <div className="min-w-0 flex-1 leading-tight">
+              {/* Headings get a global navy colour, so the title sets its own. */}
+              <h2 id={titleId} className="truncate font-heading text-[0.9375rem] font-semibold text-white">
+                {name}
               </h2>
-              <p className="mt-0.5 text-xs text-white/70">Answers from our published information, with sources.</p>
+              <p className="truncate text-[0.6875rem] text-white/65">Grenada Marine assistant</p>
             </div>
-            <div className="flex items-center gap-1">
-              {turns.length > 0 && (
-                <button
-                  type="button"
-                  onClick={restart}
-                  className="rounded px-2 py-1 text-xs text-white/80 hover:bg-white/10 hover:text-white"
-                >
-                  New chat
-                </button>
-              )}
+            {turns.length > 0 && (
               <button
                 type="button"
-                onClick={close}
-                aria-label="Close assistant"
-                className="rounded p-1.5 text-white/80 hover:bg-white/10 hover:text-white"
+                onClick={restart}
+                className="flex-none rounded px-2 py-1 text-xs font-medium text-white/80 hover:bg-white/10 hover:text-white"
               >
-                <CloseIcon />
+                New chat
               </button>
-            </div>
+            )}
+            <button
+              type="button"
+              onClick={close}
+              aria-label="Close assistant"
+              className="flex-none rounded p-1.5 text-white/80 hover:bg-white/10 hover:text-white"
+            >
+              <CloseIcon />
+            </button>
           </header>
 
           <ScrollArea className="min-h-0 flex-1" viewportClassName="[&>div]:!block">
           <div className="space-y-4 px-4 py-5" aria-live="polite">
             <div className="max-w-[90%] rounded-lg border border-line bg-white px-4 py-3 text-[0.9375rem] text-graphite">
-              Hello! Ask me about haul-outs, storage, yard services, rates, facilities or visiting the yard.
+              Hi, I’m {name}. Ask me about haul-outs, storage, yard services, rates, facilities or visiting the yard.
             </div>
             {turns.map((turn, i) => (
               <TurnView key={i} turn={turn} onReveal={scrollToEnd} phone={phone} phoneHref={phoneHref} email={email} />

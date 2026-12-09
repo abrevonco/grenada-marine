@@ -34,7 +34,7 @@ export const SITE_TENANT_SLUG = "grenada-marine";
 /** Assistant settings for the Grenada Marine tenant, in the site's voice. */
 export const siteAssistantConfig = {
   assistant: {
-    name: "Yard Assistant",
+    name: "Jason",
     greeting:
       "Ask about hauling, storage, rates, facilities or planning your visit. I answer from Grenada Marine's published information and show you where it came from.",
     inputPlaceholder: "e.g. What's the deposit to haul a catamaran?",

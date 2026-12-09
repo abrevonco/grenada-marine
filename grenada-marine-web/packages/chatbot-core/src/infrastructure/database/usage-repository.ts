@@ -54,16 +54,21 @@ export async function monthTotals(sql: Sql, tenantId: string, month: string) {
   const [from, to] = monthRange(month);
   const [row] = await sql.query<Record<string, number>>(
     `select
-       count(*) filter (where kind = 'message' and status = 'ok')::int as messages,
-       count(*) filter (where kind = 'message' and status = 'ok' and mode = 'extractive')::int as extractive,
-       count(*) filter (where kind = 'message' and status = 'ok' and mode = 'llm')::int as llm,
-       count(*) filter (where kind = 'message' and status = 'ok' and answered = false)::int as unanswered,
-       coalesce(sum(input_tokens) filter (where kind = 'llm'), 0)::int as input_tokens,
-       coalesce(sum(output_tokens) filter (where kind = 'llm'), 0)::int as output_tokens,
-       count(*) filter (where status = 'error')::int as errors,
-       count(*) filter (where status = 'blocked')::int as blocked
-     from chatbot.usage_events
-     where tenant_id = $1 and created_at >= $2 and created_at < $3`,
+       count(*) filter (where e.kind = 'message' and e.status = 'ok')::int as messages,
+       count(*) filter (where e.kind = 'message' and e.status = 'ok' and coalesce(c.channel, 'api') <> 'playground')::int as visitor_messages,
+       count(*) filter (where e.kind = 'message' and e.status = 'ok' and e.mode = 'extractive')::int as extractive,
+       count(*) filter (where e.kind = 'message' and e.status = 'ok' and e.mode = 'llm')::int as llm,
+       count(*) filter (where e.kind = 'message' and e.status = 'ok' and e.answered = true
+                          and coalesce(c.channel, 'api') <> 'playground')::int as answered,
+       count(*) filter (where e.kind = 'message' and e.status = 'ok' and e.answered = false
+                          and coalesce(c.channel, 'api') <> 'playground')::int as unanswered,
+       coalesce(sum(e.input_tokens) filter (where e.kind = 'llm'), 0)::int as input_tokens,
+       coalesce(sum(e.output_tokens) filter (where e.kind = 'llm'), 0)::int as output_tokens,
+       count(*) filter (where e.status = 'error')::int as errors,
+       count(*) filter (where e.status = 'blocked')::int as blocked
+     from chatbot.usage_events e
+     left join chatbot.conversations c on c.id = e.conversation_id and c.tenant_id = e.tenant_id
+     where e.tenant_id = $1 and e.created_at >= $2 and e.created_at < $3`,
     [tenantId, from.toISOString(), to.toISOString()],
   );
   return row;

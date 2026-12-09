@@ -28,14 +28,16 @@ export function LogoMark({ className = "" }: { className?: string }) {
 export function Logo({
   tone = "dark",
   showTagline = true,
+  href = "/",
 }: {
   tone?: "dark" | "light";
   showTagline?: boolean;
+  href?: string;
 }) {
   const color = tone === "dark" ? "text-navy" : "text-white";
   return (
     <Link
-      href="/"
+      href={href}
       className={`group inline-flex items-center gap-3 ${color}`}
     >
       <LogoMark className="h-10 text-teal transition-colors group-hover:text-brass" />

@@ -50,8 +50,14 @@ async function run<T>(fn: () => Promise<T>): Promise<Result<T>> {
   }
 }
 
-export async function getAssistantSuggestions(): Promise<Result<string[]>> {
-  return run(async () => (await visitor()).ctx.tenant.config.assistant.suggestedQuestions);
+export type AssistantProfile = { name: string; suggestions: string[] };
+
+/** What the chat window shows before the first question: the assistant's name and starter questions. */
+export async function getAssistantProfile(): Promise<Result<AssistantProfile>> {
+  return run(async () => {
+    const { assistant } = (await visitor()).ctx.tenant.config;
+    return { name: assistant.name, suggestions: assistant.suggestedQuestions };
+  });
 }
 
 export async function askAssistant(

@@ -215,7 +215,8 @@ export class ChatService {
         conversationId: conversation.id,
         messageId: assistantMessage.id,
         mode: effectiveMode,
-        answered: result.answered,
+        // Off-topic questions are not a gap in the knowledge: null keeps them out of "couldn't answer".
+        answered: outOfScope ? null : result.answered,
         status: "ok",
         latencyMs: performance.now() - started,
       });

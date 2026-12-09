@@ -42,7 +42,7 @@ export class UsageService {
       return {
         month,
         plan: ctx.tenant.plan,
-        messages: { total: t.messages, extractive: t.extractive, llm: t.llm, unanswered: t.unanswered },
+        messages: { total: t.messages, visitors: t.visitor_messages, answered: t.answered, extractive: t.extractive, llm: t.llm, unanswered: t.unanswered },
         tokens: { input: t.input_tokens, output: t.output_tokens },
         errors: t.errors,
         blocked: t.blocked,

@@ -412,7 +412,8 @@ export type UsageQuery = z.input<typeof UsageQuery>;
 export const UsageSummary = z.object({
   month: z.string(),
   plan: Plan,
-  messages: z.object({ total: z.number().int(), extractive: z.number().int(), llm: z.number().int(), unanswered: z.number().int() }),
+  /** `total` counts everything against the plan; `visitors` excludes admin playground tests; `unanswered` is real knowledge gaps from visitors only. */
+  messages: z.object({ total: z.number().int(), visitors: z.number().int(), answered: z.number().int(), extractive: z.number().int(), llm: z.number().int(), unanswered: z.number().int() }),
   tokens: z.object({ input: z.number().int(), output: z.number().int() }),
   errors: z.number().int(),
   blocked: z.number().int(),

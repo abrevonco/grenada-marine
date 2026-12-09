@@ -20,7 +20,7 @@ yard's Terms and Conditions.
 | Delivery to the yard office | **Built, needs configuration** — JSON webhook (below). Without it the UI says clearly that nothing was sent and offers email fallback. |
 | Persistent storage of bookings / signed records | **Not built** — no database in this repo |
 | Tamper-evident sealed PDF, certificate of completion, emailing the signed copy | **Not built** — requires an e-signature provider |
-| Staff tracking of document status | **Interface prototype only** — `/staff/agreements`, sample data, `noindex`, no auth |
+| Staff tracking of document status | **Interface prototype only** — paused: `app/(staff)/staff/_agreements` (underscore = not routed), sample data, not linked anywhere |
 
 **The site never claims a document is legally signed, sealed or stored.** The
 confirmation screen states that the record "is not an independently certified
@@ -82,7 +82,7 @@ document_events(id, booking_id, type, actor, at, meta jsonb)
    -- created, viewed, signed, countersigned, pdf_generated, emailed, filed, expired
 ```
 
-`document_events` drives the staff tracker (`/staff/agreements`).
+`document_events` drives the staff tracker (`app/(staff)/staff/_agreements`, paused).
 
 ## Provider integration (required before calling this "e-signing")
 
@@ -107,6 +107,6 @@ compliant processor (hosted fields or payment links) — never the booking form.
 
 ## Also still required
 
-- Staff authentication and a real datastore before `/staff/agreements` shows real data.
+- Staff authentication and a real datastore before the paused agreements tracker (`_agreements`) is routed again.
 - A privacy notice covering signing evidence (IP, user agent) and retention.
 - Confirmation from the office that the 2024 Terms are current.

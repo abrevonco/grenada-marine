@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import { AdminApp } from "@/components/assistant-admin/AdminApp";
 
 export const metadata: Metadata = {
-  title: "Knowledge assistant — staff",
-  robots: { index: false, follow: false },
+  title: "Knowledge assistant",
 };
+
+/** Signed-in pages render on the client after the session check, so there is nothing to prerender. */
+export const instant = false;
 
 /*
  * Business-owner administration for the knowledge assistant: playground,
@@ -13,8 +15,6 @@ export const metadata: Metadata = {
  */
 export default function AssistantAdminPage() {
   return (
-    <div className="container-page py-12 lg:py-16">
-      <AdminApp />
-    </div>
+    <AdminApp />
   );
 }
