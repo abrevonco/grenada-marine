@@ -6,11 +6,19 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "chatbot:db:up": "docker compose -f infra/docker-compose.yml up -d --wait",
+    "chatbot:db:down": "docker compose -f infra/docker-compose.yml down",
+    "chatbot:migrate": "node --env-file-if-exists=.env.local --import tsx packages/chatbot-core/scripts/migrate.ts",
+    "chatbot:seed": "node --env-file-if-exists=.env.local --import tsx scripts/chatbot-seed.ts",
+    "chatbot:eval": "node --env-file-if-exists=.env.local --import tsx scripts/chatbot-eval.mts",
+    "chatbot:test": "pnpm --filter @abrevon/chatbot-core test",
+    "typecheck": "tsc --noEmit && pnpm -r --filter \"./packages/*\" typecheck"
   },
   "dependencies": {
     "@abrevon/chatbot-contracts": "workspace:*",
     "@abrevon/chatbot-core": "workspace:*",
+    "@radix-ui/react-scroll-area": "^1.4.3",
     "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",

@@ -19,6 +19,8 @@ pnpm lint
 | `components/` | `home/` sections, `booking/` wizard + signing, `layout/`, `ui/`, `media/`, `rates/`, `services/`, `vessels/`, `forms/`, `agreements/`. |
 | `lib/` | Booking model & validation, delivery webhook, validators, JSON-LD. |
 | `public/images/yard/` | Photography (see `docs/ASSETS.md`). |
+| `packages/` | Knowledge assistant: `chatbot-core` (engine) and `chatbot-contracts` (API v1 schemas). See `docs/KNOWLEDGE_ASSISTANT.md`. |
+| `infra/` | Docker Compose for the assistant's local Postgres + pgvector. |
 | `docs/` | `CONTENT_SOURCES.md` (where every fact came from + open questions), `ASSETS.md` (image rights and gaps), `BOOKING_AND_SIGNING.md` (what's built, API contract, data model, provider requirements). |
 
 ## Configuration
@@ -34,3 +36,15 @@ redirect permanently to their new equivalents (`next.config.ts`).
 `app/opengraph-image.tsx` renders the 1200×630 Open Graph card at build time from
 `assets/og/` (photo crop and WOFF fonts; next/og cannot read WebP or WOFF2).
 Absolute URLs come from `NEXT_PUBLIC_SITE_URL`, set per environment in Vercel.
+
+## Knowledge assistant (local)
+
+```bash
+pnpm chatbot:db:up       # Postgres + pgvector on :5433 (Docker)
+ollama pull nomic-embed-text
+pnpm chatbot:seed        # migrate, create tenants + keys, index content/*.ts
+pnpm dev                 # http://localhost:3000/playground
+pnpm chatbot:test        # engine unit + integration tests
+```
+
+Details, API and architecture: [`docs/KNOWLEDGE_ASSISTANT.md`](docs/KNOWLEDGE_ASSISTANT.md).

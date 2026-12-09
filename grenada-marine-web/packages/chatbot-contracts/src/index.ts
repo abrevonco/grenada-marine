@@ -31,6 +31,14 @@ export type KnowledgeStatus = z.infer<typeof KnowledgeStatus>;
 export const Channel = z.enum(["playground", "api", "widget"]);
 export type Channel = z.infer<typeof Channel>;
 
+/**
+ * answered: confident answer from the knowledge base.
+ * not_found: about the business, but the knowledge base doesn't cover it (logged as unanswered).
+ * out_of_scope: not about the business at all (weather, news, …); not logged.
+ */
+export const AnswerOutcome = z.enum(["answered", "not_found", "out_of_scope"]);
+export type AnswerOutcome = z.infer<typeof AnswerOutcome>;
+
 export const UnansweredStatus = z.enum(["open", "resolved", "dismissed"]);
 export type UnansweredStatus = z.infer<typeof UnansweredStatus>;
 
@@ -81,6 +89,7 @@ export const AssistantMessage = z.object({
   citations: z.array(Citation),
   related: z.array(Citation),
   confident: z.boolean(),
+  outcome: AnswerOutcome,
   suggestions: z.array(z.string()),
   answerMode: AnswerMode,
   /** The query actually searched, after follow-up handling. */
@@ -216,6 +225,9 @@ export const TenantConfig = z.object({
   topK: z.number().int().min(1).max(20),
   suggestedQuestions: z.array(z.string()),
   fallbackMessage: z.string(),
+  outOfScopeMessage: z.string(),
+  /** Example questions the assistant should treat as unrelated to the business. */
+  offTopicExamples: z.array(z.string()),
   contactEmail: z.string().nullable(),
   contactPhone: z.string().nullable(),
 });
@@ -230,6 +242,8 @@ export const UpdateConfigRequest = z
     topK: z.number().int().min(1).max(20),
     suggestedQuestions: z.array(z.string().trim().min(1).max(200)).max(10),
     fallbackMessage: z.string().trim().min(1).max(1000),
+    outOfScopeMessage: z.string().trim().min(1).max(1000),
+    offTopicExamples: z.array(z.string().trim().min(1).max(200)).max(50),
     contactEmail: z.string().trim().max(200).nullable(),
     contactPhone: z.string().trim().max(50).nullable(),
   })

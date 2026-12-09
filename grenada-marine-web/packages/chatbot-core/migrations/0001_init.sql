@@ -35,7 +35,7 @@ CREATE TABLE chatbot.api_keys (
 CREATE TABLE chatbot.tenant_config (
   tenant_id            uuid PRIMARY KEY REFERENCES chatbot.tenants(id) ON DELETE CASCADE,
   answer_mode          text NOT NULL DEFAULT 'extractive' CHECK (answer_mode IN ('extractive', 'llm')),
-  min_score            real NOT NULL DEFAULT 0.62,
+  min_score            real NOT NULL DEFAULT 0.68,
   floor_score          real NOT NULL DEFAULT 0.50,
   top_k                integer NOT NULL DEFAULT 5,
   suggested_questions  text[] NOT NULL DEFAULT '{}',

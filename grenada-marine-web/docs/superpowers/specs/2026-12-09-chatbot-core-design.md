@@ -106,7 +106,7 @@ Chunks exist only for `published` entries. Publish, or update while published �
 3. In one tenant transaction: pgvector cosine top 20 and `websearch_to_tsquery('english', …)` top 20
    (OR-ed terms so partial matches score).
 4. Reciprocal-rank fusion, k = 60; cosine similarity kept per hit.
-5. Confidence: best cosine ≥ `min_score` (default 0.62), or a full-text hit with cosine ≥
+5. Confidence: best cosine ≥ `min_score` (default 0.68), or a full-text hit covering ≥ 60% of key terms with cosine ≥
    `floor_score` (default 0.50). Defaults are checked against the eval fixture.
 6. At most 2 chunks per entry; return `top_k` (default 5) passages with entry metadata and scores.
 
@@ -197,3 +197,27 @@ company, terms) plus hand-written Q&A entries in `scripts/chatbot-seed-qa.ts`, k
 Ollama down → `embedding_unavailable` (503) for chat and publish; entry stays in its previous status.
 DB errors → `internal` (500) with details logged server-side only. Invalid payloads → 400 with zod
 issues summarised.
+
+## Implementation notes (decisions made while building)
+
+- Tables live in a `chatbot` schema, so tests reset by dropping the schema without touching the
+  `vector` extension in `public`. Migrations are plain SQL applied by a small runner
+  (`@abrevon/chatbot-core/migrate`, a separate entry point so the runtime bundle never reads SQL files).
+- `knowledge_entries.external_key` (unique per tenant) makes imports idempotent: the seed now, document
+  and website ingestion later.
+- Use-cases query through Drizzle inside `withTenant`; there is no repository layer.
+- Routing lives in core as `handleRequest()`; the Next.js route is a thin adapter.
+- Session methods validate untrusted input against the contracts and enforce key scope.
+- Chunking packs small markdown sections together; oversized sections get their own chunks.
+  `CHUNKER_VERSION` is part of the content hash so chunking changes trigger re-indexing.
+- Extractive excerpts stay within one line (list items are lines), count question numbers that fall in a
+  stated range ("52 ft" in "50 – 54 ft"), and add heading matches when choosing which passage to quote.
+- Default `min_score` is 0.68, tuned on the eval set for precision with nomic-embed-text.
+- Out-of-scope handling (added after review): replies carry `outcome`
+  (`answered` | `not_found` | `out_of_scope`). A `ScopeGuard` in the shared pipeline compares a
+  non-confident question with per-tenant off-topic example questions (embedded once, cached); if one
+  reaches 0.70 similarity and beats every knowledge chunk, the tenant's out-of-scope message is returned
+  and nothing is logged as unanswered. Migration `0002_scope.sql`.
+- Brand/model handling (added after review): capitalised names absent from the tenant's vocabulary are
+  also searched as "boat" (`application/generalize.ts`); Q&A answers require ≥ 50% key-term overlap with
+  the stored question or similarity ≥ 0.85; a services-overview entry is seeded from `content/services.ts`.

@@ -27,7 +27,8 @@ export class OllamaEmbedder implements Embedder {
     this.baseUrl = (options.baseUrl ?? "http://localhost:11434").replace(/\/$/, "");
     this.model = options.model ?? "nomic-embed-text";
     this.dimensions = options.dimensions ?? 768;
-    this.timeoutMs = options.timeoutMs ?? 30_000;
+    // Generous: the first request after Ollama starts includes loading the model.
+    this.timeoutMs = options.timeoutMs ?? 120_000;
     this.prefixes =
       options.prefixes ?? (this.model.startsWith("nomic-embed") ? NOMIC_PREFIXES : { document: "", query: "" });
   }

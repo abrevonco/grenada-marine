@@ -8,7 +8,9 @@ import type { Database } from "../infrastructure/database/client";
 import { conversations, messages, unansweredQuestions } from "../infrastructure/database/schema";
 import type { HybridRetriever } from "../infrastructure/retrieval/hybrid";
 import { ChatbotError } from "../domain/errors";
-import type { AnswerStrategy, ConversationTurn } from "../domain/types";
+import type { AnswerResult, AnswerStrategy, ConversationTurn } from "../domain/types";
+import type { AnswerOutcome } from "@abrevon/chatbot-contracts";
+import type { ScopeGuard } from "./scope-guard";
 import { loadTenantConfig } from "./tenant-service";
 import { resolveStrategy, type StrategyRegistry } from "./strategies/resolve";
 
@@ -21,6 +23,7 @@ export class ChatService {
     private readonly database: Database,
     private readonly retriever: HybridRetriever,
     private readonly strategies: StrategyRegistry & { extractive: AnswerStrategy },
+    private readonly scopeGuard: ScopeGuard,
     private readonly tenantId: string,
   ) {}
 
@@ -45,7 +48,7 @@ export class ChatService {
         conversationId = created.id;
       }
       const recent = await tx
-        .select({ role: messages.role, content: messages.content })
+        .select({ role: messages.role, content: messages.content, searchQuery: messages.searchQuery })
         .from(messages)
         .where(eq(messages.conversationId, conversationId))
         .orderBy(desc(messages.createdAt))
@@ -60,13 +63,30 @@ export class ChatService {
       config,
     });
     const strategy = resolveStrategy(config.plan, config.answerMode, this.strategies);
-    const answer = await strategy.answer({
-      question: input.message,
-      passages: retrieval.passages,
-      confident: retrieval.confident,
-      history,
-      config,
-    });
+    let answer: AnswerResult;
+    let outcome: AnswerOutcome;
+    if (await this.scopeGuard.isOutOfScope(retrieval, config.offTopicExamples)) {
+      // Unrelated to the business: say so instead of searching harder, and keep
+      // it out of the owner's unanswered list.
+      outcome = "out_of_scope";
+      answer = {
+        text: config.outOfScopeMessage,
+        citations: [],
+        related: [],
+        confident: false,
+        suggestions: config.suggestedQuestions.slice(0, 3),
+      };
+    } else {
+      answer = await strategy.answer({
+        question: input.message,
+        searchQuery: retrieval.topicQuery,
+        passages: retrieval.passages,
+        confident: retrieval.confident,
+        history,
+        config,
+      });
+      outcome = answer.confident ? "answered" : "not_found";
+    }
 
     const assistantId = await this.database.withTenant(this.tenantId, async (tx) => {
       await tx.insert(messages).values({
@@ -86,11 +106,12 @@ export class ChatService {
           answerMode: strategy.mode,
           citations: answer.citations,
           confident: answer.confident,
+          outcome,
         })
         .returning({ id: messages.id });
 
-      if (!answer.confident) {
-        const vector = JSON.stringify(retrieval.queryEmbedding);
+      if (outcome === "not_found") {
+        const vector = JSON.stringify(retrieval.questionEmbedding);
         const [same] = await tx
           .select({ id: unansweredQuestions.id })
           .from(unansweredQuestions)
@@ -111,7 +132,7 @@ export class ChatService {
           await tx.insert(unansweredQuestions).values({
             tenantId: this.tenantId,
             sampleText: input.message,
-            embedding: retrieval.queryEmbedding,
+            embedding: retrieval.questionEmbedding,
             status: "open",
           });
         }
@@ -127,6 +148,7 @@ export class ChatService {
         citations: answer.citations,
         related: answer.related,
         confident: answer.confident,
+        outcome,
         suggestions: answer.suggestions,
         answerMode: strategy.mode,
         searchQuery: retrieval.searchQuery,

@@ -11,7 +11,10 @@ import type { Database, TenantTx } from "../infrastructure/database/client";
 import { knowledgeChunks, knowledgeEntries } from "../infrastructure/database/schema";
 import { ChatbotError } from "../domain/errors";
 import type { Embedder } from "../domain/types";
-import { chunkEntry } from "./chunker";
+import { CHUNKER_VERSION, chunkEntry } from "./chunker";
+
+/** Bump when what gets embedded changes, so published entries are re-indexed. */
+const INDEX_VERSION = `${CHUNKER_VERSION}.4`;
 
 type EntryRow = typeof knowledgeEntries.$inferSelect;
 type Indexed = { hash: string; chunks: { ord: number; heading: string; text: string; embedding: number[] }[] };
@@ -190,7 +193,7 @@ export class KnowledgeService {
     // Q&A chunks are headed by the question, so the question is embedded with its answer.
     const heading = entry.kind === "qa" && entry.question ? entry.question : entry.title;
     const hash = createHash("sha256")
-      .update([this.embedder.model, entry.kind, heading, entry.title, entry.content].join("\u0000"))
+      .update([INDEX_VERSION, this.embedder.model, entry.kind, heading, entry.title, entry.content].join("\u0000"))
       .digest("hex");
     if (previousHash && previousHash === hash) return null;
     const chunks = chunkEntry(heading, entry.content);

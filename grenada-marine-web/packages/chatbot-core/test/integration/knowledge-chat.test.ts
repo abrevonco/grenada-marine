@@ -105,6 +105,32 @@ describe("knowledge lifecycle, chat and unanswered questions", () => {
     expect(now.message.text).toBe("No, we do not rent jet skis.");
   });
 
+  it("answers off-topic questions with the scope message and does not log them", async () => {
+    await admin.updateConfig({
+      offTopicExamples: ["What is the weather forecast for tomorrow?"],
+      outOfScopeMessage: "I only answer questions about the yard.",
+    });
+    const reply = await admin.sendMessage({ message: "What is the weather forecast for tomorrow?" });
+    expect(reply.message).toMatchObject({
+      outcome: "out_of_scope",
+      confident: false,
+      text: "I only answer questions about the yard.",
+      citations: [],
+    });
+    expect((await admin.listUnanswered()).some((q) => q.sampleText.includes("weather"))).toBe(false);
+
+    // A confident business answer always wins over the off-topic check.
+    await admin.createKnowledge({
+      kind: "qa",
+      title: "Hurricane forecast",
+      question: "What is the weather forecast policy for hurricanes?",
+      content: "We follow the national hurricane forecast and secure every boat before a storm.",
+      status: "published",
+    });
+    const business = await admin.sendMessage({ message: "What is the weather forecast policy for hurricanes?" });
+    expect(business.message.outcome).toBe("answered");
+  });
+
   it("keeps conversation history and uses it for follow-ups", async () => {
     await admin.createKnowledge({
       kind: "manual",

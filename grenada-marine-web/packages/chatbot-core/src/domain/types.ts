@@ -9,7 +9,12 @@ import type {
 /** Who is calling, resolved server-side from an API key. Never from the request body. */
 export type AuthContext = { tenantId: string; scope: KeyScope };
 
-export type ConversationTurn = { role: "user" | "assistant"; content: string };
+export type ConversationTurn = {
+  role: "user" | "assistant";
+  content: string;
+  /** For assistant turns: what retrieval searched to produce this reply. */
+  searchQuery?: string | null;
+};
 
 // ---------------------------------------------------------------------------
 // Ports
@@ -46,15 +51,29 @@ export type RetrievedPassage = {
 
 export type RetrievalResult = {
   searchQuery: string;
+  /**
+   * The visitor's wording, with the previous question for a follow-up, but
+   * without the "boat" generalisation used only to search. Answers are
+   * matched and excerpted against this.
+   */
+  topicQuery: string;
+  /** Embedding of `searchQuery`. */
   queryEmbedding: number[];
+  /** Embedding of the visitor's question as asked (scope checks, unanswered grouping). */
+  questionEmbedding: number[];
   passages: RetrievedPassage[];
+  /** Highest similarity of any candidate chunk, before relevance filtering. */
+  topSimilarity: number;
   confident: boolean;
 };
 
 export type TokenUsage = { inputTokens: number; outputTokens: number };
 
 export type AnswerInput = {
+  /** The visitor's message as typed. */
   question: string;
+  /** What retrieval searched for: the question, or a follow-up combined with the previous one. */
+  searchQuery: string;
   passages: RetrievedPassage[];
   confident: boolean;
   history: ConversationTurn[];

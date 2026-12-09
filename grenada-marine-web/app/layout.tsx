@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Mono, Inter, Manrope } from "next/font/google";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
+import { AssistantWidget } from "@/components/assistant/AssistantWidget";
+import { assistantWidgetEnabled } from "@/lib/chatbot";
 import { site } from "@/content/site";
 import { JsonLd, organizationJsonLd } from "@/lib/jsonld";
 import "./globals.css";
@@ -60,6 +62,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           {children}
         </main>
         <SiteFooter />
+        {assistantWidgetEnabled() && (
+          <AssistantWidget
+            phone={site.contact.phone}
+            phoneHref={site.contact.phoneHref}
+            email={site.contact.info}
+          />
+        )}
         <JsonLd data={organizationJsonLd} />
       </body>
     </html>

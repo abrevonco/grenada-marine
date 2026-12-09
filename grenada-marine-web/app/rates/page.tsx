@@ -53,7 +53,7 @@ export default function RatesPage() {
       </section>
 
       {/* Full tables */}
-      <section aria-labelledby="tables-title" className="container-page grid gap-12 py-16 lg:grid-cols-12 lg:gap-8 lg:py-24">
+      <section aria-labelledby="tables-title" className="container-page grid grid-cols-1 gap-12 py-16 lg:grid-cols-12 lg:gap-8 lg:py-24">
         <nav aria-labelledby="tables-title" className="lg:col-span-3">
           <div className="lg:sticky lg:top-[calc(var(--header-height)+2rem)]">
             <h2 id="tables-title" className="type-eyebrow text-muted">
@@ -82,7 +82,7 @@ export default function RatesPage() {
           </div>
         </nav>
 
-        <div className="grid gap-20 lg:col-span-8 lg:col-start-5">
+        <div className="grid min-w-0 grid-cols-1 gap-20 lg:col-span-8 lg:col-start-5">
           {rateGroups.map((g) => (
             <section key={g.id} id={g.id} aria-labelledby={`${g.id}-title`}>
               <h2 id={`${g.id}-title`} className="type-h2">

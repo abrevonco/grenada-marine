@@ -22,7 +22,9 @@ export type Database = {
 };
 
 export function createDatabase(url: string, options: { max?: number } = {}): Database {
-  const client = postgres(url, { max: options.max ?? 10, onnotice: () => {} });
+  // idle_timeout closes unused connections, so a pool that is no longer
+  // referenced (e.g. after a dev-server reload) does not hold them forever.
+  const client = postgres(url, { max: options.max ?? 10, idle_timeout: 30, onnotice: () => {} });
   const db = drizzle(client, { schema });
   return {
     db,

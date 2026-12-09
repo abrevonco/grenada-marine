@@ -11,7 +11,7 @@ import {
 import { createDatabase, isUuid, type Database } from "./infrastructure/database/client";
 import { HybridRetriever } from "./infrastructure/retrieval/hybrid";
 import { ChatbotError } from "./domain/errors";
-import type { AnswerStrategy, AuthContext, Embedder } from "./domain/types";
+import type { AuthContext, Embedder } from "./domain/types";
 import { ChatService } from "./application/chat-service";
 import { KnowledgeService } from "./application/knowledge-service";
 import { UnansweredService } from "./application/unanswered-service";
@@ -23,6 +23,7 @@ import {
   type ProvisionTenantInput,
 } from "./application/tenant-service";
 import { ExtractiveAnswerStrategy } from "./application/strategies/extractive";
+import { ScopeGuard } from "./application/scope-guard";
 import type { StrategyRegistry } from "./application/strategies/resolve";
 
 export type ChatbotEngineOptions = {
@@ -47,6 +48,7 @@ export function createChatbotEngine(options: ChatbotEngineOptions) {
   const database: Database = createDatabase(options.databaseUrl, { max: options.maxConnections });
   const retriever = new HybridRetriever(database, options.embedder);
   const strategies = { ...options.strategies, extractive: new ExtractiveAnswerStrategy() };
+  const scopeGuard = new ScopeGuard(options.embedder);
 
   function session(auth: AuthContext) {
     const { tenantId } = auth;
@@ -61,7 +63,7 @@ export function createChatbotEngine(options: ChatbotEngineOptions) {
         return fn(...args);
       };
 
-    const chat = new ChatService(database, retriever, strategies, tenantId);
+    const chat = new ChatService(database, retriever, strategies, scopeGuard, tenantId);
     const knowledge = new KnowledgeService(database, options.embedder, tenantId);
     const unanswered = new UnansweredService(database, tenantId);
     const config = new ConfigService(database, tenantId);

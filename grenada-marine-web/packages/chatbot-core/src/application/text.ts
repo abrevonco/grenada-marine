@@ -27,8 +27,15 @@ export function stem(word: string): string {
   return w;
 }
 
+/** Lower-cased words; hyphenated words also yield their joined form ("wi-fi" → "wi", "fi", "wifi"). */
 export function words(text: string): string[] {
-  return text.toLowerCase().match(/[a-z0-9]+(?:'[a-z]+)?/g) ?? [];
+  const out: string[] = [];
+  for (const token of text.toLowerCase().match(/[a-z0-9]+(?:'[a-z]+)?(?:-[a-z0-9]+)*/g) ?? []) {
+    const parts = token.split("-");
+    out.push(...parts);
+    if (parts.length > 1) out.push(parts.join(""));
+  }
+  return out;
 }
 
 /** Content-bearing stems of a text. */
@@ -41,6 +48,13 @@ export function keyTerms(text: string): string[] {
 export type SentenceUnit = { text: string; startsLine: boolean };
 
 /**
+ * Terminal punctuation followed by a capital, digit or quote — except after
+ * common abbreviations, so "transport to St. George's" stays one sentence.
+ */
+const SENTENCE_BREAK =
+  /(?<!\b(?:St|Mt|Mr|Mrs|Ms|Dr|No|Nos|Ltd|Inc|Co|approx|vs|etc|e\.g|i\.e|W\.I)\.)(?<=[.!?])\s+(?=["'“(A-Z0-9])/;
+
+/**
  * Splits text into sentence-like units. Line breaks always split (lists and
  * tables are written one item per line); within a line, split after
  * terminal punctuation followed by a capital, digit or quote.
@@ -48,7 +62,7 @@ export type SentenceUnit = { text: string; startsLine: boolean };
 export function sentenceUnits(text: string): SentenceUnit[] {
   return text.split(/\n+/).flatMap((line) =>
     line
-      .split(/(?<=[.!?])\s+(?=["'“(A-Z0-9])/)
+      .split(SENTENCE_BREAK)
       .map((s) => s.trim())
       .filter(Boolean)
       .map((s, i) => ({ text: s, startsLine: i === 0 })),

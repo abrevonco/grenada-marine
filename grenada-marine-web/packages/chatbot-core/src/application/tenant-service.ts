@@ -83,14 +83,44 @@ async function insertKey(tx: TenantTx, tenantId: string, scope: KeyScope, key: s
   await tx.insert(apiKeys).values({ tenantId, scope, keyHash: hashKey(key), prefix: key.slice(0, 12), allowedOrigins });
 }
 
+/**
+ * Generic questions no business assistant should try to answer. Tenants can
+ * replace or extend these; they are compared with visitor questions by
+ * embedding similarity, so a handful of varied phrasings is enough.
+ */
+export const DEFAULT_OFF_TOPIC_EXAMPLES = [
+  "What's the weather forecast for tomorrow?",
+  "Will it rain this weekend?",
+  "What's in the news today?",
+  "Who won the football game last night?",
+  "Which team won the championship or the World Cup?",
+  "Who is the president of the United States?",
+  "What movies are showing this week?",
+  "Can you translate this sentence into Spanish?",
+  "What do you think about the election and politics?",
+  "Tell me a joke",
+  "What is the capital of France?",
+  "Can you help me write code or do my homework?",
+  "What's the stock price or bitcoin price today?",
+  "Can you give me a recipe for dinner?",
+  "I have a medical question about my symptoms",
+  "Can you recommend a hotel or restaurant in town?",
+  "How do I book a flight?",
+  "Who are you and what AI model are you?",
+  "What's my name? Do you know who I am?",
+];
+
 function defaultConfig() {
   return {
     answerMode: "extractive" as const,
-    minScore: 0.62,
+    minScore: 0.68,
     floorScore: 0.5,
     topK: 5,
     suggestedQuestions: [] as string[],
     fallbackMessage: "I couldn't find that in our information, so I don't want to guess.",
+    outOfScopeMessage:
+      "I can only help with questions about our business — our services, facilities, rates and policies.",
+    offTopicExamples: DEFAULT_OFF_TOPIC_EXAMPLES,
     contactEmail: null,
     contactPhone: null,
   };
@@ -136,6 +166,8 @@ export async function loadTenantConfig(tx: TenantTx): Promise<TenantConfig> {
     topK: config.topK,
     suggestedQuestions: config.suggestedQuestions,
     fallbackMessage: config.fallbackMessage,
+    outOfScopeMessage: config.outOfScopeMessage,
+    offTopicExamples: config.offTopicExamples,
     contactEmail: config.contactEmail,
     contactPhone: config.contactPhone,
   };

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { chunkEntry } from "../../src/application/chunker";
 import { searchQueryCandidates } from "../../src/application/follow-up";
 import { keyTerms, sentenceUnits, joinUnits, stem } from "../../src/application/text";
-import { excerpt, fallbackText } from "../../src/application/strategies/extractive";
+import { excerpt, fallbackText, inStatedRange } from "../../src/application/strategies/extractive";
 import { resolveStrategy } from "../../src/application/strategies/resolve";
 import type { AnswerStrategy } from "../../src/domain/types";
 
@@ -25,6 +25,13 @@ describe("sentence units", () => {
     expect(units.map((u) => u.text)).toEqual(["First one.", "Second one.", "Line item: $5", "Another.", "Last"]);
     expect(joinUnits(units)).toBe("First one. Second one.\nLine item: $5\nAnother. Last");
   });
+
+  it("does not split after abbreviations", () => {
+    expect(sentenceUnits("We run transport to St. George's daily. Call Dr. Smith.").map((u) => u.text)).toEqual([
+      "We run transport to St. George's daily.",
+      "Call Dr. Smith.",
+    ]);
+  });
 });
 
 describe("chunkEntry", () => {
@@ -32,9 +39,17 @@ describe("chunkEntry", () => {
     expect(chunkEntry("Hours", "Open 8 to 5.")).toEqual([{ ord: 0, heading: "Hours", text: "Open 8 to 5." }]);
   });
 
-  it("starts a new chunk per markdown section and prefixes the heading", () => {
+  it("packs small markdown sections together, keeping their headings in the text", () => {
     const chunks = chunkEntry("Yard", "Intro text.\n\n## Storage\nCradles.\n\n## Launch\nMon-Fri.");
-    expect(chunks.map((c) => c.heading)).toEqual(["Yard", "Yard — Storage", "Yard — Launch"]);
+    expect(chunks).toEqual([{ ord: 0, heading: "Yard", text: "Intro text.\n\nStorage\nCradles.\n\nLaunch\nMon-Fri." }]);
+  });
+
+  it("gives an oversized section its own chunks headed by title and section", () => {
+    const big = Array.from({ length: 8 }, (_, i) => `Storage paragraph ${i} has some words in it.`).join("\n\n");
+    const chunks = chunkEntry("Yard", `Intro text.\n\n## Storage\n${big}\n\n## Launch\nMon-Fri.`, { maxChars: 150 });
+    expect(chunks[0]).toMatchObject({ heading: "Yard", text: "Intro text." });
+    expect(chunks.slice(1, -1).every((c) => c.heading === "Yard — Storage")).toBe(true);
+    expect(chunks.at(-1)).toMatchObject({ heading: "Yard", text: "Launch\nMon-Fri." });
   });
 
   it("packs paragraphs up to the limit with sentence overlap", () => {
@@ -71,10 +86,41 @@ describe("searchQueryCandidates", () => {
     ]);
   });
 
-  it("tries short questions both ways", () => {
-    expect(searchQueryCandidates("Office hours?", history)).toEqual([
-      "Office hours?",
-      "What does a haul-out cost? Office hours?",
+  it("searches short standalone questions on their own", () => {
+    expect(searchQueryCandidates("Office hours?", history)).toEqual(["Office hours?"]);
+    const dog = [{ role: "user" as const, content: "can I bring my dog" }];
+    expect(searchQueryCandidates("Where is the marina", dog)).toEqual(["Where is the marina"]);
+    expect(searchQueryCandidates("whats my name", history)).toEqual(["whats my name"]);
+    expect(searchQueryCandidates("For how long can I store my boat?", history)).toEqual([
+      "For how long can I store my boat?",
+    ]);
+  });
+
+  it("keeps the whole topic across a chain of follow-ups", () => {
+    const chain = [
+      { role: "user" as const, content: "What does a haul-out cost for a 40 ft boat?" },
+      { role: "assistant" as const, content: "...", searchQuery: "What does a haul-out cost for a 40 ft boat?" },
+      { role: "user" as const, content: "and for a catamaran?" },
+      {
+        role: "assistant" as const,
+        content: "...",
+        searchQuery: "What does a haul-out cost for a 40 ft boat? and for a catamaran?",
+      },
+    ];
+    expect(searchQueryCandidates("what about storage?", chain)).toEqual([
+      "What does a haul-out cost for a 40 ft boat? and for a catamaran? what about storage?",
+    ]);
+  });
+
+  it("combines elliptical and pronoun follow-ups", () => {
+    expect(searchQueryCandidates("for a catamaran?", history)).toEqual([
+      "What does a haul-out cost? for a catamaran?",
+    ]);
+    expect(searchQueryCandidates("what about storage?", history)).toEqual([
+      "What does a haul-out cost? what about storage?",
+    ]);
+    expect(searchQueryCandidates("how much is it?", history)).toEqual([
+      "What does a haul-out cost? how much is it?",
     ]);
   });
 
@@ -96,6 +142,27 @@ describe("excerpt", () => {
 
   it("falls back to the passage opening when nothing overlaps", () => {
     expect(excerpt("zzz", text).startsWith("The yard opens Monday to Friday.")).toBe(true);
+  });
+});
+
+describe("numeric ranges", () => {
+  it("recognises stated ranges", () => {
+    expect(inStatedRange(52, "Haul & launch, 50 – 54 ft: $8.00 / ft.")).toBe(true);
+    expect(inStatedRange(49, "Haul & launch, 50 – 54 ft: $8.00 / ft.")).toBe(false);
+    expect(inStatedRange(30, "Up to 35 ft: $0.50 / ft / day.")).toBe(true);
+    expect(inStatedRange(60, "56 ft and above: $0.75 / ft / day.")).toBe(true);
+    expect(inStatedRange(50, "56 ft and above: $0.75 / ft / day.")).toBe(false);
+  });
+
+  it("picks the rate row whose range contains the boat length", () => {
+    const rates = [
+      "Haul & launch (combined), 0 – 49 ft: $7.50 / ft.",
+      "Haul & launch (combined), 50 – 54 ft: $8.00 / ft.",
+      "On haul-out, Chocking: Monohull $1.50 / ft, Multihull $1.50 / ft.",
+    ].join("\n");
+    expect(excerpt("What does it cost to haul a 52 ft monohull?", rates)).toBe(
+      "Haul & launch (combined), 50 – 54 ft: $8.00 / ft.",
+    );
   });
 });
 

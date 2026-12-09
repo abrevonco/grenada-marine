@@ -49,6 +49,8 @@ export const tenantConfig = chatbot.table("tenant_config", {
   topK: integer("top_k").notNull(),
   suggestedQuestions: text("suggested_questions").array().notNull(),
   fallbackMessage: text("fallback_message").notNull(),
+  outOfScopeMessage: text("out_of_scope_message").notNull(),
+  offTopicExamples: text("off_topic_examples").array().notNull(),
   contactEmail: text("contact_email"),
   contactPhone: text("contact_phone"),
   updatedAt: ts("updated_at").notNull().defaultNow(),
@@ -102,6 +104,7 @@ export const messages = chatbot.table("messages", {
   answerMode: text("answer_mode", { enum: ["extractive", "llm"] }),
   citations: jsonb("citations").$type<Citation[]>().notNull().default([]),
   confident: boolean("confident"),
+  outcome: text("outcome", { enum: ["answered", "not_found", "out_of_scope"] }),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 

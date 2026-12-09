@@ -1,5 +1,8 @@
 import { splitSentences } from "./text";
 
+/** Bump when chunking output changes, so published entries are re-chunked on their next index. */
+export const CHUNKER_VERSION = 3;
+
 export type Chunk = { ord: number; heading: string; text: string };
 
 export type ChunkOptions = {
@@ -12,35 +15,53 @@ export type ChunkOptions = {
 type Section = { heading: string; body: string };
 
 /**
- * Splits an entry into retrieval chunks. Markdown headings (`#`, `##`, …)
- * start a new section and are carried as the chunk heading together with
- * the entry title, so every chunk stays self-describing. Paragraphs are
- * packed up to `maxChars`; oversized paragraphs are split on sentences.
- * Consecutive chunks of a section share up to `overlapChars` of text.
+ * Splits an entry into retrieval chunks of up to `maxChars`.
+ *
+ * Small markdown sections (`#`, `##`, …) are packed together, keeping their
+ * heading line in the text, so short entries stay whole and tiny sections
+ * do not compete with each other in retrieval. A section too big to share
+ * a chunk is split on paragraphs (then sentences) and each piece is headed
+ * "Title — Section". Consecutive pieces of one section share up to
+ * `overlapChars` of text.
  */
 export function chunkEntry(title: string, content: string, options: ChunkOptions = {}): Chunk[] {
   const maxChars = options.maxChars ?? 800;
   const overlapChars = options.overlapChars ?? 120;
   const chunks: Chunk[] = [];
+  const push = (heading: string, text: string) => chunks.push({ ord: chunks.length, heading, text });
+
+  let packed = "";
+  const flushPacked = () => {
+    if (packed) push(title, packed);
+    packed = "";
+  };
 
   for (const section of sections(content)) {
+    const block = section.heading ? `${section.heading}\n${section.body}` : section.body;
+    if (block.length <= maxChars) {
+      if (packed && packed.length + block.length + 2 > maxChars) flushPacked();
+      packed = packed ? `${packed}\n\n${block}` : block;
+      continue;
+    }
+
+    flushPacked();
     const heading = section.heading ? `${title} — ${section.heading}` : title;
     const units = section.body
       .split(/\n\s*\n/)
       .map((p) => p.trim())
       .filter(Boolean)
       .flatMap((p) => (p.length > maxChars ? splitLong(p, maxChars) : [p]));
-
     let current = "";
     for (const unit of units) {
       if (current && current.length + unit.length + 2 > maxChars) {
-        chunks.push({ ord: chunks.length, heading, text: current });
+        push(heading, current);
         current = tail(current, overlapChars);
       }
       current = current ? `${current}\n\n${unit}` : unit;
     }
-    if (current) chunks.push({ ord: chunks.length, heading, text: current });
+    if (current) push(heading, current);
   }
+  flushPacked();
 
   return chunks;
 }

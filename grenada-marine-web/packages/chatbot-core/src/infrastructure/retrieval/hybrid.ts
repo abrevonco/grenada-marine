@@ -8,6 +8,7 @@ import type {
   RetrievedPassage,
 } from "../../domain/types";
 import { searchQueryCandidates } from "../../application/follow-up";
+import { generalizeUnknownNames, vocabularyCandidates } from "../../application/generalize";
 import { keyTerms, words } from "../../application/text";
 
 const CANDIDATES_PER_SEARCH = 20;
@@ -53,17 +54,42 @@ export class HybridRetriever {
 
   async retrieve(input: RetrieveInput): Promise<RetrievalResult> {
     const queries = searchQueryCandidates(input.question, input.history);
-    const embeddings = await this.embedder.embed(queries, "query");
+    // Also try the question with unfamiliar boat makes/models replaced by "boat".
+    const generic = generalizeUnknownNames(input.question, await this.knownWords(input));
+    if (generic) queries.push(...searchQueryCandidates(generic, input.history));
 
-    let best: RetrievalResult | undefined;
-    for (const [i, searchQuery] of queries.entries()) {
-      const result = await this.search(input, searchQuery, embeddings[i]);
+    const texts = [...new Set([input.question.trim(), ...queries])];
+    const embeddings = await this.embedder.embed(texts, "query");
+    const embeddingOf = (text: string) => embeddings[texts.indexOf(text)];
+
+    let best: Omit<RetrievalResult, "questionEmbedding" | "topicQuery"> | undefined;
+    for (const searchQuery of new Set(queries)) {
+      const result = await this.search(input, searchQuery, embeddingOf(searchQuery));
       if (!best || strength(result) > strength(best)) best = result;
     }
-    return best!;
+    return { ...best!, topicQuery: queries[0], questionEmbedding: embeddingOf(input.question.trim()) };
   }
 
-  private async search(input: RetrieveInput, searchQuery: string, embedding: number[]): Promise<RetrievalResult> {
+  /** Which of the question's words appear anywhere in the tenant's published knowledge. */
+  private async knownWords(input: RetrieveInput): Promise<Set<string>> {
+    const candidates = vocabularyCandidates(input.question);
+    if (candidates.length === 0) return new Set();
+    const rows = await this.database.withTenant(input.tenantId, async (tx) => [
+      ...(await tx.execute<{ word: string }>(sql`
+        SELECT w AS word
+          FROM jsonb_array_elements_text(${JSON.stringify(candidates)}::jsonb) AS w
+         WHERE plainto_tsquery('english', w)::text <> ''
+           AND EXISTS (SELECT 1 FROM chatbot.knowledge_chunks c WHERE c.tsv @@ plainto_tsquery('english', w))
+      `)),
+    ]);
+    return new Set(rows.map((r) => r.word));
+  }
+
+  private async search(
+    input: RetrieveInput,
+    searchQuery: string,
+    embedding: number[],
+  ): Promise<Omit<RetrievalResult, "questionEmbedding" | "topicQuery">> {
     const vector = JSON.stringify(embedding);
     const terms = [...new Set(words(searchQuery).map((w) => w.replace(/'/g, "")).filter((w) => w.length > 1))];
     const tsQuery = terms.join(" | ");
@@ -131,7 +157,8 @@ export class HybridRetriever {
     }
 
     const confident = passages.some((p) => p.similarity >= minScore || (p.textMatch && p.similarity >= floorScore));
-    return { searchQuery, queryEmbedding: embedding, passages, confident };
+    const topSimilarity = Math.max(0, ...rows.map((r) => Number(r.similarity)));
+    return { searchQuery, queryEmbedding: embedding, passages, topSimilarity, confident };
   }
 }
 
@@ -145,7 +172,7 @@ function coverage(queryTerms: Set<string>, text: string): number {
 
 const rrf = (rank: number | null) => (rank == null ? 0 : 1 / (RRF_K + rank));
 
-function strength(result: RetrievalResult): number {
+function strength(result: Pick<RetrievalResult, "confident" | "passages">): number {
   const top = Math.max(0, ...result.passages.map((p) => p.similarity));
   return (result.confident ? 1 : 0) + top;
 }
