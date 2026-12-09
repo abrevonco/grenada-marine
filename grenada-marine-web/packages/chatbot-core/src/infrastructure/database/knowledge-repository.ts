@@ -216,7 +216,7 @@ export async function searchChunks(
               nullif(replace(plainto_tsquery('english', $3)::text, ' & ', ' | '), '')::tsquery as tsq
      ),
      vec as (
-       select c.id
+       select c.id, row_number() over (order by c.embedding <=> (select emb from q)) as rank
          from chatbot.knowledge_chunks c
          join chatbot.knowledge_entries e on e.id = c.entry_id and e.tenant_id = c.tenant_id
         where c.tenant_id = $1 and e.status = 'published' and c.embedding_model = $4
@@ -224,7 +224,7 @@ export async function searchChunks(
         limit $5
      ),
      kw as (
-       select c.id
+       select c.id, row_number() over (order by ts_rank_cd(c.search_vector, (select tsq from q), 32) desc) as rank
          from chatbot.knowledge_chunks c
          join chatbot.knowledge_entries e on e.id = c.entry_id and e.tenant_id = c.tenant_id
         where c.tenant_id = $1 and e.status = 'published' and c.embedding_model = $4
@@ -234,10 +234,13 @@ export async function searchChunks(
      ),
      ids as (select id from vec union select id from kw)
      select c.id as chunk_id, c.entry_id, c.heading, c.content,
-            e.title, e.kind, e.category, e.url,
+            e.title, e.kind, e.category, e.url, e.metadata->'aliases' as aliases,
             1 - (c.embedding <=> q.emb) as similarity,
-            coalesce(ts_rank_cd(c.search_vector, q.tsq, 32), 0) as keyword_score
+            coalesce(ts_rank_cd(c.search_vector, q.tsq, 32), 0) as keyword_score,
+            vec.rank::int as vec_rank, kw.rank::int as kw_rank
        from ids
+       left join vec on vec.id = ids.id
+       left join kw on kw.id = ids.id
        join chatbot.knowledge_chunks c on c.id = ids.id
        join chatbot.knowledge_entries e on e.id = c.entry_id and e.tenant_id = c.tenant_id
       cross join q`,
@@ -258,6 +261,9 @@ export async function searchChunks(
       similarity,
       keywordScore,
       score: similarity,
+      aliases: Array.isArray(r.aliases) ? (r.aliases as unknown[]).filter((a): a is string => typeof a === "string") : undefined,
+      vecRank: r.vec_rank == null ? null : Number(r.vec_rank),
+      kwRank: r.kw_rank == null ? null : Number(r.kw_rank),
     };
   });
 }

@@ -345,6 +345,11 @@ export const TenantConfig = z.object({
     monthlyTokenLimit: z.number().int().min(0).nullable(),
   }),
   /** Origins allowed to use the publishable key (in addition to same-origin). */
+  /** Keeps the assistant on the business: questions closer to these examples than to any knowledge are declined. */
+  scope: z.object({
+    offTopicExamples: z.array(z.string().trim().min(1).max(200)).max(60),
+    outOfScopeMessage: z.string().trim().min(1).max(1000),
+  }),
   allowedOrigins: z.array(z.url({ protocol: /^https?$/ })).max(20),
 });
 export type TenantConfig = z.infer<typeof TenantConfig>;
@@ -354,6 +359,7 @@ export const UpdateTenantConfigRequest = z.object({
   answering: TenantConfig.shape.answering.partial().optional(),
   retrieval: TenantConfig.shape.retrieval.partial().optional(),
   limits: TenantConfig.shape.limits.partial().optional(),
+  scope: TenantConfig.shape.scope.partial().optional(),
   allowedOrigins: TenantConfig.shape.allowedOrigins.optional(),
 });
 export type UpdateTenantConfigRequest = z.input<typeof UpdateTenantConfigRequest>;

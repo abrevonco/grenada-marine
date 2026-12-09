@@ -38,3 +38,12 @@ export function getChatbotHandler() {
     });
   return g.__chatbotHandler;
 }
+
+/**
+ * The site's own chat bubble. It runs in-process (server actions), so no key
+ * reaches the browser. Off when CHATBOT_WIDGET=0; the tenant must exist
+ * (`pnpm chatbot setup`).
+ */
+export function assistantWidgetEnabled() {
+  return process.env.CHATBOT_WIDGET !== "0";
+}

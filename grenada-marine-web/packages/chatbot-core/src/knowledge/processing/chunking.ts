@@ -104,8 +104,18 @@ export function chunkText(text: string, opts: ChunkOptions = {}): Chunk[] {
 }
 
 /** The text that is embedded for a chunk: title and heading give it context. */
-export function embeddingText(entry: { title: string; kind: string }, chunk: Chunk): string {
-  if (entry.kind === "faq") return `Question: ${entry.title}\nAnswer: ${chunk.content}`;
-  const head = chunk.heading && chunk.heading !== entry.title ? `${entry.title} — ${chunk.heading}` : entry.title;
+export function embeddingText(entry: { title: string; kind: string; metadata?: Record<string, unknown> }, chunk: Chunk): string {
+  if (entry.kind === "faq") return `Question: ${[entry.title, ...aliasesOf(entry)].join(" / ")}
+Answer: ${chunk.content}`;
+  const head =
+    chunk.heading && chunk.heading !== entry.title && !chunk.heading.startsWith(`${entry.title} — `)
+      ? `${entry.title} — ${chunk.heading}`
+      : (chunk.heading ?? entry.title);
   return `${head}\n\n${chunk.content}`;
+}
+
+/** Alternative wordings of a Q&A question, so "when are you open?" also finds "Office hours". */
+export function aliasesOf(entry: { metadata?: Record<string, unknown> }): string[] {
+  const a = entry.metadata?.aliases;
+  return Array.isArray(a) ? a.filter((x): x is string => typeof x === "string") : [];
 }

@@ -1,257 +1,199 @@
 "use client";
 
-import type {
-  ChatMessage,
-  ConversationHistoryResponse,
-  ErrorResponse,
-  SendMessageResponse,
-  WidgetConfigResponse,
-} from "@abrevon/chatbot-contracts";
-import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { MessageContent } from "./MessageContent";
+import { ScrollArea } from "@/components/ui/ScrollArea";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { askAssistant, getAssistantSuggestions, type AssistantReply } from "@/app/actions/assistant";
+import { MIN_THINKING_MS, prefersReducedMotion, RevealText, Thinking, wait } from "./motion";
 
-const API = "/api/chatbot/v1";
-const STORAGE_KEY = "gm-assistant-conversation";
-const CONVERSATION_TTL_MS = 24 * 60 * 60 * 1000;
+/*
+ * The site's chat bubble. Answers come only from Grenada Marine's published
+ * information (packages/chatbot-core, extractive mode) and always show
+ * their sources. The conversation survives page changes and reloads within
+ * the browser session.
+ */
 
-type Stored = { id: string; token: string; savedAt: number };
-type Pending = { id: string; role: "user"; content: string; pending: true };
+type Turn =
+  | { role: "user"; text: string }
+  | { role: "assistant"; reply: AssistantReply; animate: boolean }
+  | { role: "error"; text: string };
 
-let pendingSeq = 0;
+type Stored = { conversationId?: string; conversationToken?: string; turns: Turn[] };
 
-function rememberConversation(current: Stored | null, id: string, token?: string): Stored | null {
-  const next = token ? { id, token, savedAt: Date.now() } : current ? { ...current, savedAt: Date.now() } : null;
-  if (next) localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-  return next;
+const STORAGE_KEY = "gm-assistant";
+
+function load(): Stored {
+  try {
+    const raw = sessionStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const stored = JSON.parse(raw) as Stored;
+      // Restored replies appear at once; only new replies animate.
+      return { ...stored, turns: stored.turns.map((t) => (t.role === "assistant" ? { ...t, animate: false } : t)) };
+    }
+  } catch {
+    // Storage unavailable (private mode, blocked): start fresh.
+  }
+  return { turns: [] };
 }
 
-function loadConversation(): Stored | null {
+function save(state: Stored) {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    const v = raw ? (JSON.parse(raw) as Stored) : null;
-    return v && Date.now() - v.savedAt < CONVERSATION_TTL_MS ? v : null;
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch {
-    return null;
+    // Not persisting is fine.
   }
 }
 
-/**
- * Website chat widget. Talks only to the public v1 API with the tenant's
- * publishable key; the server decides the tenant, the answer mode and what
- * knowledge may be used.
- */
-export function AssistantWidget({ publishableKey }: { publishableKey: string }) {
-  const pathname = usePathname();
+export function AssistantWidget({ phone, phoneHref, email }: { phone: string; phoneHref: string; email: string }) {
   const [open, setOpen] = useState(false);
-  const [config, setConfig] = useState<WidgetConfigResponse | null>(null);
-  const [messages, setMessages] = useState<(ChatMessage | Pending)[]>([]);
-  const [suggestions, setSuggestions] = useState<string[]>([]);
-  const [input, setInput] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const conversation = useRef<Stored | null>(null);
-  const listRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLTextAreaElement>(null);
-  const launcherRef = useRef<HTMLButtonElement>(null);
+  // sessionStorage is browser-only; the closed launcher renders the same either way.
+  const [state, setState] = useState<Stored | null>(() => (typeof window === "undefined" ? null : load()));
+  const [starters, setStarters] = useState<string[]>([]);
+  const [draft, setDraft] = useState("");
+  const [thinking, setThinking] = useState(false);
+  const [, startTransition] = useTransition();
+  const panelId = useId();
   const titleId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const launcherRef = useRef<HTMLButtonElement>(null);
+  const endRef = useRef<HTMLDivElement>(null);
 
-  const call = useCallback(
-    async <T,>(path: string, init: RequestInit = {}): Promise<T> => {
-      const res = await fetch(`${API}${path}`, {
-        ...init,
-        headers: {
-          "x-chatbot-key": publishableKey,
-          ...(conversation.current ? { "x-conversation-token": conversation.current.token } : {}),
-          ...(init.body ? { "content-type": "application/json" } : {}),
-          ...init.headers,
-        },
-      });
-      const body = await res.json().catch(() => null);
-      if (!res.ok) throw new Error((body as ErrorResponse | null)?.error?.message ?? "The assistant is unavailable right now.");
-      return body as T;
-    },
-    [publishableKey],
-  );
-
-  // Load configuration and any recent conversation when first opened.
   useEffect(() => {
-    if (!open || config) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const cfg = await call<WidgetConfigResponse>("/widget/config");
-        if (cancelled) return;
-        setConfig(cfg);
-        setSuggestions(cfg.suggestedQuestions.slice(0, 4));
-        const stored = loadConversation();
-        if (stored) {
-          conversation.current = stored;
-          try {
-            const h = await call<ConversationHistoryResponse>(`/conversations/${stored.id}/messages`);
-            if (!cancelled && h.messages.length) {
-              setMessages(h.messages);
-              setSuggestions([]);
-            }
-          } catch {
-            conversation.current = null;
-            localStorage.removeItem(STORAGE_KEY);
-          }
-        }
-      } catch (e) {
-        if (!cancelled) setError((e as Error).message);
-      }
-    })();
-    return () => {
-      cancelled = true;
+    if (state) save(state);
+  }, [state]);
+
+  useEffect(() => {
+    if (!open) return;
+    inputRef.current?.focus();
+    if (starters.length === 0) {
+      getAssistantSuggestions().then((r) => r.ok && setStarters(r.data));
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
     };
-  }, [open, config, call]);
-
-  useEffect(() => {
-    if (open) inputRef.current?.focus();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- open/close only
   }, [open]);
 
-  useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
-  }, [messages, busy]);
+  const scrollToEnd = () => requestAnimationFrame(() => endRef.current?.scrollIntoView({ block: "end" }));
 
-  const close = () => {
+  function close() {
     setOpen(false);
     launcherRef.current?.focus();
-  };
-
-  async function ask(question: string) {
-    const text = question.trim();
-    if (!text || busy) return;
-    setError(null);
-    setInput("");
-    setSuggestions([]);
-    setBusy(true);
-    const pending: Pending = { id: `pending-${++pendingSeq}`, role: "user", content: text, pending: true };
-    setMessages((m) => [...m, pending]);
-    try {
-      const res = await call<SendMessageResponse>("/messages", {
-        method: "POST",
-        body: JSON.stringify({ message: text, ...(conversation.current ? { conversationId: conversation.current.id } : {}) }),
-      });
-      conversation.current = rememberConversation(conversation.current, res.conversation.id, res.conversation.token);
-      const userMessage: ChatMessage = {
-        id: `u-${res.message.id}`,
-        role: "user",
-        content: text,
-        answered: null,
-        confidence: null,
-        mode: null,
-        sources: [],
-        createdAt: res.message.createdAt,
-      };
-      setMessages((m) => [...m.filter((x) => x !== pending), userMessage, res.message]);
-      setSuggestions(res.suggestions);
-    } catch (e) {
-      setMessages((m) => m.filter((x) => x !== pending));
-      setInput(text);
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
   }
 
-  function startOver() {
-    conversation.current = null;
-    localStorage.removeItem(STORAGE_KEY);
-    setMessages([]);
-    setError(null);
-    setSuggestions(config?.suggestedQuestions.slice(0, 4) ?? []);
+  function ask(question: string) {
+    const text = question.trim();
+    if (!text || thinking || !state) return;
+    setDraft("");
+    setState((s) => s && { ...s, turns: [...s.turns, { role: "user", text }] });
+    setThinking(true);
+    scrollToEnd();
+    startTransition(async () => {
+      const motion = !prefersReducedMotion();
+      const [result] = await Promise.all([
+        askAssistant(text, state.conversationId ? { id: state.conversationId, token: state.conversationToken } : undefined),
+        wait(motion ? MIN_THINKING_MS : 0),
+      ]);
+      setThinking(false);
+      setState((s) => {
+        if (!s) return s;
+        if (!result.ok) return { ...s, turns: [...s.turns, { role: "error", text: result.error }] };
+        return {
+          ...s,
+          conversationId: result.data.conversationId,
+          conversationToken: result.data.conversationToken ?? s.conversationToken,
+          turns: [...s.turns, { role: "assistant", reply: result.data, animate: motion }],
+        };
+      });
+      scrollToEnd();
+    });
+  }
+
+  function restart() {
+    setState((s) => s && { turns: [] });
     inputRef.current?.focus();
   }
 
-  const onSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    void ask(input);
-  };
-
-  if (pathname?.startsWith("/staff")) return null;
+  const turns = state?.turns ?? [];
+  const lastReply = [...turns].reverse().find((t) => t.role === "assistant");
+  const chips = lastReply?.role === "assistant" ? lastReply.reply.suggestions : starters;
 
   return (
-    <div className="no-print">
-      {!open && (
-        <button
-          ref={launcherRef}
-          type="button"
-          onClick={() => setOpen(true)}
-          className="fixed right-4 bottom-4 z-40 inline-flex items-center gap-3 rounded-[2px] bg-navy px-5 py-3.5 font-heading text-[0.95rem] font-semibold text-white shadow-[0_8px_30px_rgb(16_45_70/0.25)] transition-colors hover:bg-teal-ink sm:right-6 sm:bottom-6"
-          aria-haspopup="dialog"
-        >
-          <svg aria-hidden="true" viewBox="0 0 20 20" className="h-5 w-5" fill="none">
-            <path d="M3 4.5h14v9H8l-4 3v-3H3z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
-          </svg>
-          Ask a question
-        </button>
+    <>
+      <button
+        ref={launcherRef}
+        type="button"
+        onClick={() => (open ? close() : setOpen(true))}
+        aria-expanded={open}
+        aria-controls={panelId}
+        className={`fixed right-4 bottom-4 z-50 flex items-center gap-2 rounded-full bg-navy px-4 py-3 text-sm font-medium text-white shadow-lg shadow-navy/20 transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal sm:right-6 sm:bottom-6 ${open ? "max-sm:hidden" : ""}`}
+        style={{ marginBottom: "env(safe-area-inset-bottom)" }}
+      >
+        {open ? <CloseIcon /> : <ChatIcon />}
+        <span>{open ? "Close" : "Ask a question"}</span>
+      </button>
+
+      {open && (
+        <div aria-hidden="true" onClick={close} className="fixed inset-0 z-40 bg-navy/30 sm:hidden" />
       )}
 
       {open && (
         <section
+          id={panelId}
           role="dialog"
           aria-labelledby={titleId}
-          onKeyDown={(e) => e.key === "Escape" && close()}
-          className="fixed inset-0 z-50 flex flex-col bg-warm sm:inset-auto sm:right-6 sm:bottom-6 sm:h-[min(640px,calc(100dvh-3rem))] sm:w-[400px] sm:border sm:border-line-strong sm:shadow-[0_18px_60px_rgb(16_45_70/0.28)]"
+          className="chat-enter fixed inset-x-0 bottom-0 z-50 flex h-[50dvh] flex-col overflow-hidden rounded-t-xl border-t border-line bg-warm shadow-2xl shadow-navy/30 sm:inset-auto sm:border-t-0 sm:right-6 sm:bottom-24 sm:h-[min(620px,calc(100dvh-8rem))] sm:w-[390px] sm:rounded-xl sm:border sm:border-line sm:shadow-2xl sm:shadow-navy/20"
         >
-          <header className="flex items-start justify-between gap-4 bg-navy px-5 py-4 text-white on-dark">
+          <header className="flex items-start justify-between gap-3 bg-navy px-5 py-4 text-white">
             <div>
-              <p className="type-eyebrow text-brass">Grenada Marine</p>
-              <h2 id={titleId} className="mt-1 font-heading text-lg font-medium text-white">
-                {config?.assistantName ?? "Assistant"}
+              <h2 id={titleId} className="font-heading text-base font-semibold">
+                Grenada Marine assistant
               </h2>
+              <p className="mt-0.5 text-xs text-white/70">Answers from our published information, with sources.</p>
             </div>
             <div className="flex items-center gap-1">
-              {messages.length > 0 && (
-                <button type="button" onClick={startOver} className="px-2 py-1 text-sm text-white/80 hover:text-white">
-                  Start over
+              {turns.length > 0 && (
+                <button
+                  type="button"
+                  onClick={restart}
+                  className="rounded px-2 py-1 text-xs text-white/80 hover:bg-white/10 hover:text-white"
+                >
+                  New chat
                 </button>
               )}
-              <button type="button" onClick={close} className="p-2 text-white/80 hover:text-white" aria-label="Close assistant">
-                <svg aria-hidden="true" viewBox="0 0 16 16" className="h-4 w-4" fill="none">
-                  <path d="m3 3 10 10M13 3 3 13" stroke="currentColor" strokeWidth="1.5" />
-                </svg>
+              <button
+                type="button"
+                onClick={close}
+                aria-label="Close assistant"
+                className="rounded p-1.5 text-white/80 hover:bg-white/10 hover:text-white"
+              >
+                <CloseIcon />
               </button>
             </div>
           </header>
 
-          <div ref={listRef} className="flex-1 space-y-4 overflow-y-auto px-5 py-5 text-[0.9375rem] leading-relaxed" aria-live="polite">
-            {config && messages.length === 0 && <p className="text-graphite">{config.greeting}</p>}
-
-            {messages.map((m) =>
-              m.role === "user" ? (
-                <div key={m.id} className="ml-10 bg-mist px-4 py-3 text-navy">
-                  <span className="sr-only">You asked: </span>
-                  {m.content}
-                </div>
-              ) : (
-                <AssistantMessage key={m.id} message={m as ChatMessage} />
-              ),
-            )}
-
-            {busy && (
-              <p className="type-mono text-xs text-muted" role="status">
-                Looking that up…
-              </p>
-            )}
-            {error && (
-              <p className="border-l-2 border-[#a32d1f] bg-white px-3 py-2 text-sm text-[#a32d1f]" role="alert">
-                {error}
-              </p>
-            )}
+          <ScrollArea className="min-h-0 flex-1" viewportClassName="[&>div]:!block">
+          <div className="space-y-4 px-4 py-5" aria-live="polite">
+            <div className="max-w-[90%] rounded-lg border border-line bg-white px-4 py-3 text-[0.9375rem] text-graphite">
+              Hello! Ask me about haul-outs, storage, yard services, rates, facilities or visiting the yard.
+            </div>
+            {turns.map((turn, i) => (
+              <TurnView key={i} turn={turn} onReveal={scrollToEnd} phone={phone} phoneHref={phoneHref} email={email} />
+            ))}
+            {thinking && <Thinking className="bg-white" />}
+            <div ref={endRef} />
           </div>
+          </ScrollArea>
 
-          {suggestions.length > 0 && !busy && (
-            <div className="flex flex-wrap gap-2 border-t border-line px-5 pt-3">
-              <p className="sr-only">Suggested questions</p>
-              {suggestions.map((s) => (
+          {chips.length > 0 && !thinking && (
+            <div className="flex gap-2 overflow-x-auto px-4 pb-2">
+              {chips.map((s) => (
                 <button
                   key={s}
                   type="button"
-                  onClick={() => void ask(s)}
-                  className="rounded-[2px] border border-line-strong bg-white px-3 py-1.5 text-left text-sm text-navy transition-colors hover:border-navy"
+                  onClick={() => ask(s)}
+                  className="shrink-0 rounded-full border border-line-strong bg-white px-3 py-1.5 text-xs text-navy hover:border-teal"
                 >
                   {s}
                 </button>
@@ -259,61 +201,136 @@ export function AssistantWidget({ publishableKey }: { publishableKey: string }) 
             </div>
           )}
 
-          <form onSubmit={onSubmit} className="flex items-end gap-2 px-5 pt-3 pb-4">
-            <label className="sr-only" htmlFor={`${titleId}-input`}>
+          <form
+            className="flex gap-2 border-t border-line bg-white px-3 py-3"
+            style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
+            onSubmit={(e) => {
+              e.preventDefault();
+              ask(draft);
+            }}
+          >
+            <label htmlFor={`${panelId}-input`} className="sr-only">
               Your question
             </label>
-            <textarea
-              id={`${titleId}-input`}
+            <input
+              id={`${panelId}-input`}
               ref={inputRef}
-              value={input}
-              rows={1}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
               maxLength={1000}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  void ask(input);
-                }
-              }}
-              placeholder={config?.inputPlaceholder ?? "Ask a question…"}
-              className="field-input !min-h-[2.75rem] max-h-32 flex-1 resize-none !py-2.5 text-[0.9375rem]"
+              autoComplete="off"
+              placeholder="Type your question…"
+              className="min-w-0 flex-1 rounded-md border border-line-strong bg-warm px-3 py-2 text-[0.9375rem] focus:border-teal focus:outline-none"
             />
-            <button type="submit" className="btn btn-primary !min-h-[2.75rem] !px-4" disabled={busy || !input.trim()}>
-              Send
+            <button
+              type="submit"
+              disabled={thinking || !draft.trim()}
+              aria-label="Send"
+              className="rounded-md bg-navy px-3 text-white disabled:opacity-40"
+            >
+              <SendIcon />
             </button>
           </form>
-          {config?.disclaimer && <p className="px-5 pb-4 text-xs text-muted">{config.disclaimer}</p>}
         </section>
       )}
+    </>
+  );
+}
+
+function TurnView({
+  turn,
+  onReveal,
+  phone,
+  phoneHref,
+  email,
+}: {
+  turn: Turn;
+  onReveal: () => void;
+  phone: string;
+  phoneHref: string;
+  email: string;
+}) {
+  const [revealed, setRevealed] = useState(turn.role !== "assistant" || !turn.animate);
+
+  if (turn.role === "user") {
+    return (
+      <div className="chat-enter ml-auto w-fit max-w-[85%] rounded-lg bg-navy px-4 py-2 text-[0.9375rem] text-white">
+        {turn.text}
+      </div>
+    );
+  }
+  if (turn.role === "error") {
+    return <p className="chat-enter rounded-md bg-sand px-4 py-2 text-sm text-graphite">{turn.text}</p>;
+  }
+
+  const { reply } = turn;
+  return (
+    <div className="chat-enter max-w-[92%]">
+      <div className="whitespace-pre-line rounded-lg border border-line bg-white px-4 py-3 text-[0.9375rem] leading-relaxed text-graphite">
+        <RevealText text={reply.text} animate={turn.animate} onProgress={onReveal} onDone={() => setRevealed(true)} />
+      </div>
+      <div className={`chat-fade mt-2 space-y-2 ${revealed ? "opacity-100" : "opacity-0"}`} aria-hidden={!revealed}>
+        {reply.sources.some((s) => s.url) && (
+          <p className="text-xs text-muted">
+            Source:{" "}
+            {reply.sources
+              .filter((s) => s.url)
+              .map((s, i) => (
+                <span key={s.title}>
+                  {i > 0 && " · "}
+                  <a href={s.url!} className="text-teal-ink underline underline-offset-2 hover:text-navy">
+                    {s.title}
+                  </a>
+                </span>
+              ))}
+          </p>
+        )}
+        {reply.outcome === "not_found" && (
+          <div className="flex flex-wrap gap-2">
+            <a
+              href={phoneHref}
+              className="rounded-full border border-line-strong bg-white px-3 py-1.5 text-xs font-medium text-navy hover:border-teal"
+            >
+              Call {phone}
+            </a>
+            <a
+              href={`mailto:${email}`}
+              className="rounded-full border border-line-strong bg-white px-3 py-1.5 text-xs font-medium text-navy hover:border-teal"
+            >
+              Email the office
+            </a>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
 
-function AssistantMessage({ message }: { message: ChatMessage }) {
+function ChatIcon() {
   return (
-    <div className="border-l-2 border-teal pl-4 text-graphite">
-      <span className="sr-only">Assistant: </span>
-      <MessageContent text={message.content} sources={message.sources} />
-      {message.sources.length > 0 && (
-        <div className="mt-3">
-          <p className="type-eyebrow !text-[0.65rem] text-muted">Sources</p>
-          <ol className="mt-1.5 space-y-1 text-sm">
-            {message.sources.map((s, i) => (
-              <li key={s.entryId} className="flex gap-2">
-                <span className="type-mono text-xs text-muted">{i + 1}</span>
-                {s.url ? (
-                  <a href={s.url} className="text-link">
-                    {s.title}
-                  </a>
-                ) : (
-                  <span>{s.title}</span>
-                )}
-              </li>
-            ))}
-          </ol>
-        </div>
-      )}
-    </div>
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="size-5">
+      <path
+        d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4h0A1.5 1.5 0 0 1 4 14.5v-9Z"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function CloseIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="size-5">
+      <path d="M6 6l12 12M18 6 6 18" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function SendIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="size-5">
+      <path d="M4 12h14M13 6l6 6-6 6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }

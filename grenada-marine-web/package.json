@@ -13,14 +13,16 @@
     "chatbot:setup": "tsx scripts/chatbot.ts setup",
     "chatbot:migrate": "tsx scripts/chatbot.ts migrate",
     "chatbot:seed": "tsx scripts/chatbot.ts seed",
-    "chatbot:reindex": "tsx scripts/chatbot.ts reindex"
+    "chatbot:reindex": "tsx scripts/chatbot.ts reindex",
+    "chatbot:eval": "tsx scripts/chatbot-eval.ts"
   },
   "dependencies": {
+    "@abrevon/chatbot-contracts": "workspace:*",
+    "@abrevon/chatbot-core": "workspace:*",
+    "@radix-ui/react-scroll-area": "^1.4.3",
     "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "@abrevon/chatbot-contracts": "workspace:*",
-    "@abrevon/chatbot-core": "workspace:*",
     "@electric-sql/pglite": "^0.6.3",
     "@electric-sql/pglite-pgvector": "^0.1.3",
     "pg": "^8.23.1"

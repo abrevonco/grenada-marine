@@ -3,7 +3,8 @@ import type { EmbeddingProvider } from "../../domain/ports";
 import type { KnowledgeEntry } from "../../domain/types";
 import type { Database } from "../../infrastructure/database/database";
 import * as repo from "../../infrastructure/database/knowledge-repository";
-import { chunkText, embeddingText, type Chunk } from "./chunking";
+import { aliasesOf, chunkText, embeddingText, type Chunk } from "./chunking";
+import { CHUNKER_VERSION, chunkEntry } from "./entry-chunker";
 
 export type IndexOutcome = { entryId: string; status: "indexed" | "unchanged" | "failed"; chunks: number; error?: string };
 
@@ -23,11 +24,14 @@ export class IndexingService {
     if (entry.kind === "faq") {
       return chunkText(entry.content, { targetChars: 1200, maxChars: 1800 }).map((c) => ({ ...c, heading: entry.title }));
     }
-    return chunkText(entry.content);
+    // Small sections are packed together under the entry title, so short rate tables and
+    // policy lists stay whole instead of becoming tiny, context-free chunks.
+    return chunkEntry(entry.title, entry.content).map((c) => ({ heading: c.heading, content: c.text }));
   }
 
-  private hash(entry: Pick<KnowledgeEntry, "kind" | "title" | "content">) {
-    return createHash("sha256").update(`${entry.kind}\n${entry.title}\n${entry.content}`).digest("hex");
+  private hash(entry: Pick<KnowledgeEntry, "kind" | "title" | "content" | "metadata">) {
+    return createHash("sha256").update(`v${CHUNKER_VERSION}
+${entry.kind}\n${entry.title}\n${aliasesOf(entry).join("|")}\n${entry.content}`).digest("hex");
   }
 
   async indexEntry(tenantId: string, entry: KnowledgeEntry, opts: { force?: boolean } = {}): Promise<IndexOutcome> {

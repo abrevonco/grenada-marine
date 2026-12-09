@@ -8,6 +8,7 @@ import type { Database } from "../infrastructure/database/database";
 import * as conv from "../infrastructure/database/conversation-repository";
 import { insertUsageEvent, type UsageEventInput } from "../infrastructure/database/usage-repository";
 import type { RetrievalResult, RetrievalService } from "../retrieval/retrieval-service";
+import { ScopeGuard } from "../retrieval/scope-guard";
 import { hashSecret, randomToken, requireAdmin, safeEqual } from "../tenants/tenant-service";
 import type { AnswerResult } from "./strategies/answer-strategy";
 import { ExtractiveAnswerStrategy } from "./strategies/extractive-strategy";
@@ -44,13 +45,16 @@ export type SendResult = {
 export class ChatService {
   private readonly extractive = new ExtractiveAnswerStrategy();
   private readonly llm = new LLMAnswerStrategy();
+  private readonly scopeGuard: ScopeGuard;
 
   constructor(
     private readonly db: Database,
     private readonly retrieval: RetrievalService,
     private readonly usage: UsageService,
     private readonly llmProviders: Map<string, LLMProvider>,
-  ) {}
+  ) {
+    this.scopeGuard = new ScopeGuard(retrieval.embeddingProvider);
+  }
 
   /** Visitor entry point: validated against the public contract. */
   sendVisitorMessage(ctx: TenantContext, body: unknown, meta: { conversationToken?: string; visitorKey?: string | null; channel?: "widget" | "api" }) {
@@ -110,9 +114,12 @@ export class ChatService {
     const r0 = performance.now();
     const retrieval = await this.retrieval.retrieve(tenant.id, {
       question,
-      previousQuestions: history.filter((m) => m.role === "user").map((m) => m.content),
+      history: turns,
       config,
     });
+    // Unrelated to the business ("weather tomorrow?"): decline instead of searching harder,
+    // and keep it out of the owner's unanswered list.
+    const outOfScope = await this.scopeGuard.isOutOfScope(retrieval, config.scope.offTopicExamples);
     const retrievalMs = performance.now() - r0;
 
     // Strategy selection: server-side configuration and entitlements only.
@@ -131,7 +138,18 @@ export class ChatService {
     let effectiveMode: AnswerMode = decision.mode;
     const base = { tenantName: tenant.name, question, retrieval, history: turns, config };
 
-    if (decision.mode === "llm") {
+    if (outOfScope) {
+      effectiveMode = "extractive";
+      fallbackReason = "out_of_scope";
+      result = {
+        content: config.scope.outOfScopeMessage,
+        answered: false,
+        confidence: "none",
+        sources: [],
+        usage: null,
+        unansweredReason: null,
+      };
+    } else if (decision.mode === "llm") {
       const provider = this.llmProviders.get(decision.provider!)!;
       const limits = effectiveLimits(tenant.plan, config);
       const callStarted = performance.now();
@@ -201,7 +219,7 @@ export class ChatService {
         status: "ok",
         latencyMs: performance.now() - started,
       });
-      if (!result.answered && input.channel !== "playground") {
+      if (!result.answered && !outOfScope && input.channel !== "playground") {
         await conv.recordUnanswered(sql, tenant.id, {
           question,
           reason: result.unansweredReason ?? "no_match",

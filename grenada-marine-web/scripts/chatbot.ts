@@ -16,8 +16,7 @@
  * Reads .env.local / .env. With PGlite (no DATABASE_URL), stop `pnpm dev` first:
  * the embedded database allows one process at a time.
  */
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import path from "node:path";
+import { existsSync, readFileSync } from "node:fs";
 import { createEngineFromEnv } from "@abrevon/chatbot-core";
 import { SITE_TENANT_SLUG, siteAssistantConfig, siteKnowledge } from "../lib/chatbot/site-knowledge";
 
@@ -47,17 +46,6 @@ const str = (name: string, fallback?: string) => {
   throw new Error(`--${name} is required`);
 };
 
-function upsertEnvLocal(name: string, value: string) {
-  const file = path.resolve(".env.local");
-  const current = existsSync(file) ? readFileSync(file, "utf8") : "";
-  if (new RegExp(`^${name}=.+$`, "m").test(current)) return false;
-  const next = new RegExp(`^${name}=$`, "m").test(current)
-    ? current.replace(new RegExp(`^${name}=$`, "m"), `${name}=${value}`)
-    : `${current}${current && !current.endsWith("\n") ? "\n" : ""}${name}=${value}\n`;
-  writeFileSync(file, next);
-  return true;
-}
-
 async function main() {
   if (!command || command === "help" || command === "--help") {
     console.log(readFileSync(new URL(import.meta.url), "utf8").split("*/")[0]);
@@ -85,9 +73,8 @@ async function main() {
           await engine.settings.update(ctx, siteAssistantConfig);
           const pk = await engine.tenants.issueApiKey(tenant.id, "publishable", "website widget");
           const sk = await engine.tenants.issueApiKey(tenant.id, "secret", "owner");
-          const wrote = upsertEnvLocal("NEXT_PUBLIC_CHATBOT_KEY", pk.key);
           console.log(`\nCreated tenant "${tenant.slug}" (${tenant.plan} plan).`);
-          console.log(`  Publishable key (website widget): ${pk.key}${wrote ? "  → written to .env.local" : ""}`);
+          console.log(`  Publishable key (external embeds): ${pk.key}`);
           console.log(`  Secret key (admin sign-in):       ${sk.key}`);
           console.log("  Keep the secret key safe: it is shown only once. Sign in at /staff/assistant.\n");
         } else {

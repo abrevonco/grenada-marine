@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { selectExcerpt } from "../src/chat/strategies/extractive-strategy";
+import { excerpt, inStatedRange, qaMatches } from "../src/chat/strategies/excerpt";
 import { findUnsupportedFacts } from "../src/chat/strategies/llm-strategy";
 import { decideAnswerMode, effectiveLimits } from "../src/billing/entitlements";
 import type { RetrievedPassage } from "../src/domain/types";
@@ -40,9 +40,59 @@ describe("extractive excerpt", () => {
     const passage =
       "The yard covers ten acres. The Marine Travelift lifts up to 70 tons. Maximum beam is 31 feet. The restaurant opens at 8 am. " +
       "Wi-Fi is available across the yard. Showers and laundry are near the office. There is a chandlery on site. Security patrols at night.";
-    const ex = selectExcerpt(passage, "What is the maximum beam the travelift can lift?", 120);
+    const ex = excerpt("What is the maximum beam the travelift can lift?", passage);
     expect(ex).toContain("Maximum beam is 31 feet");
     expect(ex).not.toContain("Security patrols");
+  });
+});
+
+describe("excerpt (verbatim windows)", () => {
+  const text =
+    "The yard opens Monday to Friday. Hauls need 30 days' notice. A deposit of US$500 secures a monohull haul date. Multihulls pay US$700.";
+
+  it("returns the verbatim sentences that best cover the question", () => {
+    const out = excerpt("What deposit is needed for a monohull haul?", text);
+    expect(out).toContain("A deposit of US$500 secures a monohull haul date.");
+    expect(text).toContain(out.split(" Multihulls")[0]);
+  });
+
+  it("falls back to the passage opening when nothing overlaps", () => {
+    expect(excerpt("zzz", text).startsWith("The yard opens Monday to Friday.")).toBe(true);
+  });
+});
+
+describe("numeric ranges", () => {
+  it("recognises stated ranges", () => {
+    expect(inStatedRange(52, "Haul & launch, 50 – 54 ft: $8.00 / ft.")).toBe(true);
+    expect(inStatedRange(49, "Haul & launch, 50 – 54 ft: $8.00 / ft.")).toBe(false);
+    expect(inStatedRange(30, "Up to 35 ft: $0.50 / ft / day.")).toBe(true);
+    expect(inStatedRange(60, "56 ft and above: $0.75 / ft / day.")).toBe(true);
+    expect(inStatedRange(50, "56 ft and above: $0.75 / ft / day.")).toBe(false);
+  });
+
+  it("picks the rate row whose range contains the boat length", () => {
+    const rates = [
+      "Haul & launch (combined), 0 – 49 ft: $7.50 / ft.",
+      "Haul & launch (combined), 50 – 54 ft: $8.00 / ft.",
+      "On haul-out, Chocking: Monohull $1.50 / ft, Multihull $1.50 / ft.",
+    ].join("\n");
+    expect(excerpt("What does it cost to haul a 52 ft monohull?", rates)).toBe(
+      "Haul & launch (combined), 50 – 54 ft: $8.00 / ft.",
+    );
+  });
+});
+
+describe("qaMatches", () => {
+  const faq = (title: string, aliases: string[] = []) =>
+    ({ kind: "faq", title, aliases, similarity: 0.7 }) as never;
+
+  it("rejects a Q&A that only shares broad words with the question", () => {
+    expect(qaMatches("Can you service my Beneteau?", faq("Can boat owners do their own DIY work on their boat in the yard?"))).toBe(false);
+  });
+
+  it("accepts the question or any listed wording", () => {
+    expect(qaMatches("What are your office hours?", faq("Office hours?", ["When are you open?"]))).toBe(true);
+    expect(qaMatches("when are you open", faq("Office hours?", ["When are you open?"]))).toBe(true);
   });
 });
 

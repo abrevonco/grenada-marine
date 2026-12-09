@@ -1,5 +1,27 @@
 import { TenantConfig, type UpdateTenantConfigRequest } from "@abrevon/chatbot-contracts";
 
+export const DEFAULT_OFF_TOPIC_EXAMPLES = [
+  "What's the weather forecast for tomorrow?",
+  "Will it rain this weekend?",
+  "What's in the news today?",
+  "Who won the football game last night?",
+  "Which team won the championship or the World Cup?",
+  "Who is the president of the United States?",
+  "What movies are showing this week?",
+  "Can you translate this sentence into Spanish?",
+  "What do you think about the election and politics?",
+  "Tell me a joke",
+  "What is the capital of France?",
+  "Can you help me write code or do my homework?",
+  "What's the stock price or bitcoin price today?",
+  "Can you give me a recipe for dinner?",
+  "I have a medical question about my symptoms",
+  "Can you recommend a hotel or restaurant in town?",
+  "How do I book a flight?",
+  "Who are you and what AI model are you?",
+  "What's my name? Do you know who I am?",
+];
+
 export const DEFAULT_TENANT_CONFIG: TenantConfig = {
   assistant: {
     name: "Assistant",
@@ -20,6 +42,10 @@ export const DEFAULT_TENANT_CONFIG: TenantConfig = {
   },
   retrieval: { topK: 5, minSimilarity: null, confidentSimilarity: null },
   limits: { monthlyMessageLimit: null, monthlyTokenLimit: null },
+  scope: {
+    offTopicExamples: DEFAULT_OFF_TOPIC_EXAMPLES,
+    outOfScopeMessage: "I can only help with questions about our business — our services, facilities, rates and policies.",
+  },
   allowedOrigins: [],
 };
 
@@ -58,6 +84,7 @@ export function mergeConfig(current: TenantConfig, patch: UpdateTenantConfigRequ
     answering: { ...current.answering, ...patch.answering },
     retrieval: { ...current.retrieval, ...patch.retrieval },
     limits: { ...current.limits, ...patch.limits },
+    scope: { ...current.scope, ...patch.scope },
     allowedOrigins: patch.allowedOrigins ?? current.allowedOrigins,
   });
 }

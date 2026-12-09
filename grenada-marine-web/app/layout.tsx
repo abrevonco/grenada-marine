@@ -1,9 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Mono, Inter, Manrope } from "next/font/google";
-import { Suspense } from "react";
-import { AssistantWidget } from "@/components/assistant/AssistantWidget";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
+import { AssistantWidget } from "@/components/assistant/AssistantWidget";
+import { assistantWidgetEnabled } from "@/lib/chatbot/engine";
 import { site } from "@/content/site";
 import { JsonLd, organizationJsonLd } from "@/lib/jsonld";
 import "./globals.css";
@@ -62,13 +62,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           {children}
         </main>
         <SiteFooter />
-        <JsonLd data={organizationJsonLd} />
-        {/* Knowledge assistant; rendered only when a publishable key is configured. */}
-        {process.env.NEXT_PUBLIC_CHATBOT_KEY && (
-          <Suspense fallback={null}>
-            <AssistantWidget publishableKey={process.env.NEXT_PUBLIC_CHATBOT_KEY} />
-          </Suspense>
+        {assistantWidgetEnabled() && (
+          <AssistantWidget
+            phone={site.contact.phone}
+            phoneHref={site.contact.phoneHref}
+            email={site.contact.info}
+          />
         )}
+        <JsonLd data={organizationJsonLd} />
       </body>
     </html>
   );

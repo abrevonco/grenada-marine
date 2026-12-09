@@ -98,9 +98,16 @@ export type RetrievedPassage = {
   keywordScore: number;
   /** Ranking score combining both. */
   score: number;
+  /** 1-based rank in the vector / full-text candidate lists, when present in them. */
+  /** Alternative wordings of a Q&A's question (entry metadata). */
+  aliases?: string[];
+  vecRank?: number | null;
+  kwRank?: number | null;
+  /** The full-text match covers most of the question's key terms. */
+  textMatch?: boolean;
 };
 
-export type ConversationTurn = { role: "user" | "assistant"; content: string };
+export type ConversationTurn = { role: "user" | "assistant"; content: string; /** What the turn actually searched, when known. */ searchQuery?: string };
 
 export type SourceRef = {
   entryId: string;

@@ -47,3 +47,15 @@ redirect permanently to their new equivalents (`next.config.ts`).
 `app/opengraph-image.tsx` renders the 1200×630 Open Graph card at build time from
 `assets/og/` (photo crop and WOFF fonts; next/og cannot read WebP or WOFF2).
 Absolute URLs come from `NEXT_PUBLIC_SITE_URL`, set per environment in Vercel.
+
+## Knowledge assistant (local)
+
+```bash
+pnpm chatbot:db:up       # Postgres + pgvector on :5433 (Docker)
+ollama pull nomic-embed-text
+pnpm chatbot:seed        # migrate, create tenants + keys, index content/*.ts
+pnpm dev                 # http://localhost:3000/playground
+pnpm chatbot:test        # engine unit + integration tests
+```
+
+Details, API and architecture: [`docs/KNOWLEDGE_ASSISTANT.md`](docs/KNOWLEDGE_ASSISTANT.md).
