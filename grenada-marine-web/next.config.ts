@@ -5,6 +5,8 @@ const nextConfig: NextConfig = {
     agentFeedback: true,
   },
   cacheComponents: true,
+  // Native/WASM dependencies of the chatbot engine load at runtime, unbundled.
+  serverExternalPackages: ["pg", "@electric-sql/pglite", "@electric-sql/pglite-pgvector", "unpdf", "mammoth"],
   partialPrefetching: true,
   images: {
     formats: ["image/avif", "image/webp"],

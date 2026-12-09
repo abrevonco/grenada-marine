@@ -1,0 +1,44 @@
+# Local infrastructure for the knowledge assistant (docs/CHATBOT.md).
+#
+#   docker compose up -d                    PostgreSQL + pgvector
+#   docker compose --profile ollama up -d   …plus Ollama in a container, pulling the models
+#
+# If Ollama is installed natively (recommended on Windows/macOS for GPU
+# acceleration), run only the database and keep OLLAMA_BASE_URL at its default.
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: chatbot
+      POSTGRES_PASSWORD: chatbot
+      POSTGRES_DB: chatbot
+    ports:
+      - "5432:5432"
+    volumes:
+      - chatbot-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U chatbot -d chatbot"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  ollama:
+    profiles: ["ollama"]
+    image: ollama/ollama:latest
+    ports:
+      - "11434:11434"
+    volumes:
+      - chatbot-ollama:/root/.ollama
+
+  ollama-models:
+    profiles: ["ollama"]
+    image: ollama/ollama:latest
+    depends_on: [ollama]
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["/bin/sh", "-c", "sleep 3 && ollama pull nomic-embed-text && ollama pull llama3.2"]
+    restart: "no"
+
+volumes:
+  chatbot-postgres:
+  chatbot-ollama:

@@ -8,6 +8,18 @@ pnpm install
 pnpm dev        # http://localhost:3000
 pnpm build && pnpm start
 pnpm lint
+pnpm test       # knowledge assistant engine (PGlite, no services needed)
+```
+
+## Knowledge assistant
+
+A multi-tenant AI knowledge assistant (chat widget + `/staff/assistant` admin)
+lives in `packages/chatbot-core` and `packages/chatbot-contracts`, mounted at
+`/api/chatbot`. Setup, architecture and API: [`docs/CHATBOT.md`](docs/CHATBOT.md).
+
+```bash
+ollama pull nomic-embed-text   # local embeddings (optional: llama3.2 for AI answers)
+pnpm chatbot:setup             # tenant, keys, imports content/ as knowledge
 ```
 
 ## Structure
@@ -19,6 +31,7 @@ pnpm lint
 | `components/` | `home/` sections, `booking/` wizard + signing, `layout/`, `ui/`, `media/`, `rates/`, `services/`, `vessels/`, `forms/`, `agreements/`. |
 | `lib/` | Booking model & validation, delivery webhook, validators, JSON-LD. |
 | `public/images/yard/` | Photography (see `docs/ASSETS.md`). |
+| `packages/` | `chatbot-core` (assistant engine, framework-independent) and `chatbot-contracts` (API v1 schemas). |
 | `docs/` | `CONTENT_SOURCES.md` (where every fact came from + open questions), `ASSETS.md` (image rights and gaps), `BOOKING_AND_SIGNING.md` (what's built, API contract, data model, provider requirements). |
 
 ## Configuration

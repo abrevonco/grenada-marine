@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Mono, Inter, Manrope } from "next/font/google";
+import { Suspense } from "react";
+import { AssistantWidget } from "@/components/assistant/AssistantWidget";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { site } from "@/content/site";
@@ -61,6 +63,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         </main>
         <SiteFooter />
         <JsonLd data={organizationJsonLd} />
+        {/* Knowledge assistant; rendered only when a publishable key is configured. */}
+        {process.env.NEXT_PUBLIC_CHATBOT_KEY && (
+          <Suspense fallback={null}>
+            <AssistantWidget publishableKey={process.env.NEXT_PUBLIC_CHATBOT_KEY} />
+          </Suspense>
+        )}
       </body>
     </html>
   );
