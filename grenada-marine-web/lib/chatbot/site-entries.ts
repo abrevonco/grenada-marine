@@ -282,8 +282,8 @@ function qaEntries(): SeedEntry[] {
     ),
     qa(
       "deposit",
-      "Is there a deposit to reserve a haul-out?",
-      `Yes. A non-refundable haul reservation deposit secures your date: ${deposit("monohull")} for monohulls and ${deposit("multihull")} for multihulls.`,
+      "Is there a deposit to reserve a haul-out? How much is the haul reservation deposit? How much do I pay to reserve a haul-out?",
+      `A non-refundable haul reservation deposit secures your date: ${deposit("monohull")} for monohulls and ${deposit("multihull")} for multihulls.`,
       "/rates",
       "Rates",
       SOURCE_RATES,
@@ -297,8 +297,8 @@ function qaEntries(): SeedEntry[] {
     ),
     qa(
       "customs",
-      "Can I clear customs and immigration at the yard?",
-      `Yes. Customs and Immigration clear on site ${site.customsHours}.`,
+      "Can I clear customs and immigration at the yard? When is customs open? What are the customs hours?",
+      `Customs and Immigration clear on site ${site.customsHours}.`,
       "/facilities",
       "Facilities",
     ),
